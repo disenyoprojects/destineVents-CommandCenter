@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { createPager, attachFilterToolbar, escapeHtml, badge, pBadge, skillPill } from '@shared/utils/helpers.ts';
+import { createPager, attachFilterToolbar, escapeHtml, safeUrl, badge, pBadge, skillPill } from '@shared/utils/helpers.ts';
 import { emptyStateHTML } from '@shared/components/emptyState.ts';
 import { renderSkillPicker, resetSkillPicker } from './skillPicker.ts';
 import { STATUS_LABELS, STATUS_COLORS, KANBAN_COLS } from '@shared/constants.ts';
@@ -192,9 +192,9 @@ export function openTaskDetail(id) {
     <div style="font-size:11px;color:var(--faint);font-weight:600;margin-bottom:4px">
       OUTPUT LINK ${['code','design','video','landing_page'].includes(t.output_type) ? '<span style="color:#ef4444">*required</span>' : '(optional)'}
     </div>
-    <input class="form-input" id="task-output-link" placeholder="Paste Google Drive, GitHub, or Figma URL…" value="${t.output_link||''}" style="width:100%;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:12px;font-family:inherit"/>
+    <input class="form-input" id="task-output-link" placeholder="Paste Google Drive, GitHub, or Figma URL…" value="${escapeHtml(t.output_link||'')}" style="width:100%;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:6px;font-size:12px;font-family:inherit"/>
   </div>` :
-  t.output_link ? `<div style="margin-bottom:12px"><div style="font-size:11px;color:var(--faint);font-weight:600;margin-bottom:4px">OUTPUT LINK</div><a href="${t.output_link}" target="_blank" class="link-gold">${t.output_link}</a></div>` : ''}
+  t.output_link ? `<div style="margin-bottom:12px"><div style="font-size:11px;color:var(--faint);font-weight:600;margin-bottom:4px">OUTPUT LINK</div>${safeUrl(t.output_link) ? `<a href="${safeUrl(t.output_link)}" target="_blank" rel="noopener noreferrer" class="link-gold">${escapeHtml(t.output_link)}</a>` : `<span>${escapeHtml(t.output_link)}</span>`}</div>` : ''}
     ${actions ? `<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${actions}</div>` : ''}
     ${moveSection}
   `;
@@ -352,7 +352,7 @@ export async function populateAddTaskModal() {
   if (liveUsers.length === 0) await loadLiveUsers();
   const intern_select = document.getElementById('nt-assignee');
   intern_select.innerHTML = '<option value="">Select intern…</option>' +
-    liveUsers.filter(u=>u.role==='intern').map(u=>`<option value="${u.id}">${u.name}</option>`).join('');
+    liveUsers.filter(u=>u.role==='intern').map(u=>`<option value="${escapeHtml(u.id)}">${escapeHtml(u.name)}</option>`).join('');
   renderSkillPicker('nt-skills-picker', 'nt-skills');
 }
 

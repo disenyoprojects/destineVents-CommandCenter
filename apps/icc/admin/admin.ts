@@ -220,7 +220,7 @@ export async function renderInterns() {
         ${avatarEl(intern.avatar, 46, '#C9A84C')}
         <div style="flex:1">
           <div class="intern-card-name">${escapeHtml(intern.name)}</div>
-          <div class="intern-card-sub">${intern.program} · ${intern.school}</div>
+          <div class="intern-card-sub">${escapeHtml(intern.program)} · ${escapeHtml(intern.school)}</div>
           ${completedDate ? `<div class="intern-completed-badge">✓ Completed ${completedDate}</div>` : ''}
         </div>
       </div>
@@ -290,8 +290,8 @@ export async function renderReports() {
       const skillArr = [...skillSet];
       return `<tr>
       <td><div class="flex-gap-8">${avatarEl(intern.avatar, 28)}<span class="text-bold">${escapeHtml(intern.name)}</span></div></td>
-      <td style="color:#374151">${intern.school}</td>
-      <td style="color:#374151">${intern.program}</td>
+      <td style="color:#374151">${escapeHtml(intern.school)}</td>
+      <td style="color:#374151">${escapeHtml(intern.program)}</td>
       <td style="font-weight:800;color:#252f27">${iHours}h${intern.required_hours ? `<span style="font-weight:500;color:var(--muted)"> / ${intern.required_hours}h</span>` : ''}</td>
       <td style="color:#374151">${iDone} completed</td>
       <td><div style="display:flex;gap:4px;flex-wrap:wrap">${skillArr.slice(0, 2).map(skillPill).join('')}${skillArr.length > 2 ? `<span style="font-size:10px;color:var(--faint)">+${skillArr.length - 2}</span>` : ''}</div></td>

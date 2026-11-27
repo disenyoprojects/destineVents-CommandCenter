@@ -1,5 +1,5 @@
 import type { Invoice, InvoiceLineItem, Client, Project, SOB } from '@shared/types.ts';
-import { escapeHtml, statusClass, jsArg } from '@shared/utils/helpers.ts';
+import { escapeHtml, statusClass, jsArg, safeUrl } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort, todayISO } from '@shared/utils/dateUtils.ts';
 import { invoiceDisplayStatus } from '../arCalc.ts';
@@ -65,11 +65,11 @@ export function invoiceRowHTML(i: Invoice, sobs: SOB[], bpiEnabled: boolean): st
   // payment lands nowhere. Same gate as the Record button.
   const payLinkItem = canPay
     ? i.payment_url
-      ? `<a href="${escapeHtml(i.payment_url)}" target="_blank" rel="noopener">Copy Pay Link</a>`
-      : `<button onclick="openPaymentLink(${i.id},${i.amount},'${escapeHtml(i.client ?? '')}','${escapeHtml(i.or_num)}')">Pay Link</button>`
+      ? `<a href="${safeUrl(i.payment_url)}" target="_blank" rel="noopener">Copy Pay Link</a>`
+      : `<button onclick="openPaymentLink(${i.id},${i.amount},${jsArg(i.client ?? '')},${jsArg(i.or_num)})">Pay Link</button>`
     : '';
   const bpiItem = canPay && bpiEnabled
-    ? `<button onclick="openBpiQr(${i.id},${i.amount},'${escapeHtml(i.client ?? '')}','${escapeHtml(i.or_num)}')">BPI QR</button>`
+    ? `<button onclick="openBpiQr(${i.id},${i.amount},${jsArg(i.client ?? '')},${jsArg(i.or_num)})">BPI QR</button>`
     : '';
   const moreItems = isArchived
     ? `<button onclick="restoreInvoice(${i.id})">Restore</button>

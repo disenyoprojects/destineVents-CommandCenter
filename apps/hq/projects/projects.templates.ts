@@ -1,5 +1,5 @@
 import type { Client, Project, Proposal, Invoice } from '@shared/types.ts';
-import { escapeHtml, statusClass } from '@shared/utils/helpers.ts';
+import { escapeHtml, statusClass, jsArg } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { actionMenuHTML } from '@shared/components/actionMenu.ts';
@@ -104,7 +104,7 @@ export function newClientBannerHTML(clientName: string): string {
     <div id="new-client-banner" style="background:#fef9ec;border:1px solid var(--amber);border-radius:4px;padding:10px 14px;margin-bottom:16px;display:flex;align-items:center;gap:10px;font-size:12px">
       <span style="color:var(--amber);font-size:14px">⚠</span>
       <span style="flex:1"><strong>${escapeHtml(clientName)}</strong> is not in your client list yet.</span>
-      <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px" onclick="addClientFromProposal('${escapeHtml(clientName)}')">+ Add as Client</button>
+      <button class="btn btn-ghost" style="font-size:11px;padding:3px 10px" onclick="addClientFromProposal(${jsArg(clientName)})">+ Add as Client</button>
     </div>`;
 }
 

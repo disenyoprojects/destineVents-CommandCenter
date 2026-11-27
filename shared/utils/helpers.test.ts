@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { jsArg } from './helpers.ts';
+import { jsArg, safeUrl, avatarEl } from './helpers.ts';
 
 // What the browser hands to the JavaScript engine: the attribute's text with
 // HTML entities decoded.
@@ -33,5 +33,28 @@ describe('jsArg', () => {
 
   it('turns a missing value into an empty string', () => {
     expect(runHandler(jsArg(null))).toBe('');
+  });
+});
+
+describe('safeUrl', () => {
+  it('lets ordinary web links through', () => {
+    expect(safeUrl('https://drive.google.com/file/d/abc')).toBe('https://drive.google.com/file/d/abc');
+    expect(safeUrl('  http://example.com  ')).toBe('http://example.com');
+  });
+  it('refuses javascript:, data: and anything that is not a web link', () => {
+    expect(safeUrl('javascript:alert(1)')).toBe('');
+    expect(safeUrl('JaVaScRiPt:alert(1)')).toBe('');
+    expect(safeUrl('data:text/html,<script>alert(1)</script>')).toBe('');
+    expect(safeUrl('drive.google.com/abc')).toBe('');
+    expect(safeUrl(null)).toBe('');
+  });
+  it('escapes a web link so it cannot break out of the attribute', () => {
+    expect(safeUrl('https://x.com/"onmouseover="alert(1)')).not.toMatch(/"/);
+  });
+});
+
+describe('avatarEl', () => {
+  it('shows typed initials as text, never as markup', () => {
+    expect(avatarEl('<img src=x onerror=alert(1)>')).not.toContain('<img');
   });
 });

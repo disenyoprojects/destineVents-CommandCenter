@@ -1,5 +1,5 @@
 import type { Meeting, Client, InternUser, Proposal } from '@shared/types';
-import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
+import { escapeHtml, jsArg, safeUrl } from '@shared/utils/helpers.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
 import {
   meetingStats, utcToZonedWallTime, formatExternalParticipants, isValidTimezone,
@@ -67,8 +67,8 @@ function clientName(m: Meeting, clients: Client[]): string {
 }
 
 function meetLinkHTML(m: Meeting): string {
-  if (!m.google_meet_link) return '<span style="color:var(--ink-3)">—</span>';
-  return `<a href="${escapeHtml(m.google_meet_link)}" target="_blank" rel="noopener"
+  if (!safeUrl(m.google_meet_link)) return '<span style="color:var(--ink-3)">—</span>';
+  return `<a href="${safeUrl(m.google_meet_link)}" target="_blank" rel="noopener"
     style="color:var(--blue);font-size:11px">Join Meet</a>`;
 }
 
@@ -305,7 +305,7 @@ export function meetingOverviewHTML(meetings: Meeting[], now: Date): string {
                 &nbsp;${fmtDatetime(m.start_datetime, meetingTz(m))}${m.meeting_type ? ` · ${escapeHtml(m.meeting_type)}` : ''}
               </div>
             </div>
-            ${m.google_meet_link ? `<a href="${escapeHtml(m.google_meet_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Join Meet</a>` : ''}
+            ${safeUrl(m.google_meet_link) ? `<a href="${safeUrl(m.google_meet_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Join Meet</a>` : ''}
             <button class="btn btn-ghost btn-sm" onclick="openEditMeeting(${m.id})">Edit</button>
           </div>`).join('')}
       </div>`;
@@ -359,8 +359,8 @@ export function clientMeetingTimelineHTML(meetings: Meeting[]): string {
             </div>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            ${next.google_meet_link ? `<a href="${escapeHtml(next.google_meet_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Join Meet</a>` : ''}
-            ${next.calendar_event_link ? `<a href="${escapeHtml(next.calendar_event_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">View Calendar</a>` : ''}
+            ${safeUrl(next.google_meet_link) ? `<a href="${safeUrl(next.google_meet_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">Join Meet</a>` : ''}
+            ${safeUrl(next.calendar_event_link) ? `<a href="${safeUrl(next.calendar_event_link)}" target="_blank" rel="noopener" class="btn btn-ghost btn-sm">View Calendar</a>` : ''}
           </div>
         </div>
       </div>`
@@ -380,7 +380,7 @@ export function clientMeetingTimelineHTML(meetings: Meeting[]): string {
               <td style="font-size:11px">${calcDuration(m.start_datetime, m.end_datetime)}</td>
               <td><span class="badge badge-${cls}" style="font-size:9px">${escapeHtml(m.status)}</span></td>
               <td style="font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${m.meeting_notes ? escapeHtml(m.meeting_notes.slice(0, 80)) : '—'}</td>
-              <td>${m.recording_link ? `<a href="${escapeHtml(m.recording_link)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--blue)">Watch</a>` : '—'}</td>
+              <td>${safeUrl(m.recording_link) ? `<a href="${safeUrl(m.recording_link)}" target="_blank" rel="noopener" style="font-size:11px;color:var(--blue)">Watch</a>` : '—'}</td>
             </tr>`;
           }).join('')}</tbody>
         </table>

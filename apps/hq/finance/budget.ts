@@ -2,7 +2,7 @@
 // (or a specific month); "Actual" is computed live from the Cash Ledger and
 // compared against the budget with a variance + usage bar.
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
-import { escapeHtml } from '@shared/utils/helpers.ts';
+import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import { _budgets, _ledger } from '@hq/core/state.ts';
 import { createBudget, updateBudget, deleteBudget } from './budgetService.ts';
@@ -86,7 +86,7 @@ function _lineActions(l: BudgetLine): string {
     return `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openEditBudget(${existing.id})">Edit</button>
       <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteBudget(${existing.id})">Delete</button>`;
   }
-  return `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openAddBudget('${escapeHtml(l.category)}')">Set Budget</button>`;
+  return `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openAddBudget(${jsArg(l.category)})">Set Budget</button>`;
 }
 
 function _findBudget(category: string): Budget | undefined {

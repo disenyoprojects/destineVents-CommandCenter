@@ -30,8 +30,19 @@ export function pBadge(val: string): string {
   return `<span class="badge badge-${val}">${val.charAt(0).toUpperCase() + val.slice(1)}</span>`;
 }
 
+// Initials are stored per user and each user can edit their own, so they are
+// escaped like any other text a person typed.
 export function avatarEl(initials: string, size = 32, color = "#252f27"): string {
-  return `<div class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.34)}px;background:${color}">${initials}</div>`;
+  return `<div class="avatar" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.34)}px;background:${color}">${escapeHtml(initials)}</div>`;
+}
+
+// A link someone typed, safe to put in href="…": only http and https addresses
+// pass (escaped for the attribute); anything else — javascript:, data:, a bare
+// word — becomes '' so the caller shows it as plain text instead. Escaping alone
+// is not enough for href: "javascript:alert(1)" has nothing to escape.
+export function safeUrl(value: unknown): string {
+  const url = String(value ?? '').trim();
+  return /^https?:\/\//i.test(url) ? escapeHtml(url) : '';
 }
 
 export function debounce<T extends (...args: never[]) => void>(fn: T, wait = 200) {

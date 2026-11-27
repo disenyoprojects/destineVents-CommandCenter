@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { createPager, attachFilterToolbar, escapeHtml, badge, avatarEl, skillPill } from '@shared/utils/helpers.ts';
+import { createPager, attachFilterToolbar, escapeHtml, safeUrl, badge, avatarEl, skillPill } from '@shared/utils/helpers.ts';
 import { OUTPUT_ICONS } from '@shared/constants.ts';
 import { liveUsers, myTasks } from '../core/state.ts';
 
@@ -45,7 +45,7 @@ export async function renderOutputs() {
         <div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px">${(t.skills||[]).map(skillPill).join('')}</div>
         <div class="flex-between">
           ${badge(t.status)}
-          ${t.output_link?`<a href="${t.output_link}" target="_blank" style="font-size:11px;color:#C9A84C;font-weight:600">View →</a>`:`<span style="font-size:11px;color:var(--faint)">No link yet</span>`}
+          ${safeUrl(t.output_link)?`<a href="${safeUrl(t.output_link)}" target="_blank" rel="noopener noreferrer" style="font-size:11px;color:#C9A84C;font-weight:600">View →</a>`:`<span style="font-size:11px;color:var(--faint)">No link yet</span>`}
         </div>
       </div>
     </div>`;
