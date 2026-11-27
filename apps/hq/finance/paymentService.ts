@@ -2,21 +2,16 @@ import { sb } from '@shared/core/supabase';
 import { handleServiceError } from '@shared/core/serviceError.ts';
 import type { Payment } from '@shared/types';
 
+// The server reads the price, description and return pages from the event
+// itself; only which registration is being paid is sent from here.
 export async function createEventCheckout(params: {
-  eventId: number;
   registrationId: number;
-  amount: number;
-  description: string;
 }): Promise<{ checkoutUrl: string; paymentId: string } | null> {
-  const origin = window.location.origin;
-  const successUrl = `${origin}/payment-success.html?ref=${params.registrationId}&type=event`;
-  const cancelUrl  = `${origin}/register.html?event=${params.eventId}&cancelled=1`;
-
   try {
     const res = await fetch('/api/payments/create-checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...params, successUrl, cancelUrl }),
+      body: JSON.stringify({ registrationId: params.registrationId }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
@@ -27,20 +22,25 @@ export async function createEventCheckout(params: {
   }
 }
 
+// Signed-in admin or finance officer only. The server takes the amount from
+// the invoice, so only which invoice is sent from here.
 export async function createInvoicePaymentLink(params: {
   invoiceId: number;
-  amount: number;
-  description: string;
-}): Promise<{ paymentUrl: string; paymentId: string } | null> {
+}): Promise<{ paymentUrl: string; paymentId: string; amount: number } | null> {
   try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Your session has expired. Please sign in again.');
     const res = await fetch('/api/payments/create-link', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(params),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${session.access_token}`,
+      },
+      body: JSON.stringify({ invoiceId: params.invoiceId }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
-    return data as { paymentUrl: string; paymentId: string };
+    return data as { paymentUrl: string; paymentId: string; amount: number };
   } catch (error) {
     handleServiceError('createInvoicePaymentLink', error as { message?: string });
     return null;

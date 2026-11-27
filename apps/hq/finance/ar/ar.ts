@@ -769,11 +769,7 @@ export async function openPaymentLink(id: number, amount: number, client: string
   const btn = document.querySelector(`[onclick*="openPaymentLink(${id},"]`) as HTMLButtonElement | null;
   if (btn) { btn.disabled = true; btn.textContent = 'Generating…'; }
 
-  const result = await createInvoicePaymentLink({
-    invoiceId:   id,
-    amount,
-    description: `Invoice ${orNum} — ${client || 'DestineVents client'}`,
-  });
+  const result = await createInvoicePaymentLink({ invoiceId: id });
 
   if (btn) { btn.disabled = false; btn.textContent = 'Pay Link'; }
 

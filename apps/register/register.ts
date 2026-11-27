@@ -95,15 +95,7 @@ async function handleSubmit(e: SubmitEvent) {
   if (_eventPrice > 0) {
     btn.textContent = 'Redirecting to payment…';
 
-    const eventNameEl = document.getElementById('event-name');
-    const desc = `Event ticket — ${eventNameEl?.textContent ?? 'DestineVents Event'}`;
-
-    const result = await createEventCheckout({
-      eventId:        parseInt(eventId!, 10),
-      registrationId: inserted.id,
-      amount:         _eventPrice,
-      description:    desc,
-    });
+    const result = await createEventCheckout({ registrationId: inserted.id });
 
     if (!result) {
       errEl.textContent = 'Could not start payment. Please try again or contact support.';

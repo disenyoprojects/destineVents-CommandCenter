@@ -17,7 +17,10 @@ module.exports = async function handler(req, res) {
   const rawBody = await getRawBody(req);
   const sigHeader = req.headers['paymongo-signature'] ?? '';
 
-  if (!verifySignature(rawBody, sigHeader, webhookSecret)) {
+  // A live secret key means only live-mode signatures count: a test signature
+  // must never be able to mark real invoices paid.
+  const liveMode = String(process.env.PAYMONGO_SECRET_KEY || '').startsWith('sk_live_');
+  if (!verifySignature(rawBody, sigHeader, webhookSecret, { liveMode })) {
     return res.status(400).json({ error: 'Invalid webhook signature' });
   }
 
@@ -55,6 +58,9 @@ module.exports.config = { api: { bodyParser: false } };
 module.exports.linkPaymentDetails = linkPaymentDetails;
 module.exports.postInvoiceToLedger = postInvoiceToLedger;
 module.exports.handleLinkPaid = handleLinkPaid;
+module.exports.handleCheckoutPaid = handleCheckoutPaid;
+module.exports.verifySignature = verifySignature;
+module.exports.paidCentavos = paidCentavos;
 
 function getRawBody(req) {
   return new Promise((resolve, reject) => {
@@ -65,39 +71,90 @@ function getRawBody(req) {
   });
 }
 
-function verifySignature(rawBody, sigHeader, secret) {
-  // Format: t=TIMESTAMP,te=TEST_SIG,li=LIVE_SIG
+// How old a webhook may be. PayMongo signs the delivery time into the header,
+// so an older delivery is a replay of a captured request, not a retry.
+const SIGNATURE_TOLERANCE_SECONDS = 300;
+
+// Format: t=TIMESTAMP,te=TEST_SIG,li=LIVE_SIG. Checks the signature for the
+// mode this deployment runs in, that the delivery is recent, and compares in
+// constant time so the signature cannot be guessed byte by byte.
+function verifySignature(rawBody, sigHeader, secret, { liveMode = false, now = Date.now() } = {}) {
   const parts = Object.fromEntries(
-    sigHeader.split(',').map(part => part.split('='))
+    String(sigHeader).split(',').map(part => {
+      const at = part.indexOf('=');
+      return at === -1 ? [part, ''] : [part.slice(0, at).trim(), part.slice(at + 1).trim()];
+    })
   );
-  const timestamp = parts['t'];
-  const testSig   = parts['te'];
-  const liveSig   = parts['li'];
+  const timestamp = Number(parts['t']);
+  const expected  = liveMode ? parts['li'] : parts['te'];
 
-  if (!timestamp || (!testSig && !liveSig)) return false;
+  if (!Number.isFinite(timestamp) || !expected) return false;
+  if (Math.abs(now / 1000 - timestamp) > SIGNATURE_TOLERANCE_SECONDS) return false;
 
-  const signedPayload = `${timestamp}.${rawBody}`;
   const computed = crypto
     .createHmac('sha256', secret)
-    .update(signedPayload)
+    .update(`${parts['t']}.${rawBody}`)
     .digest('hex');
 
-  return computed === testSig || computed === liveSig;
+  const a = Buffer.from(computed, 'hex');
+  const b = Buffer.from(expected, 'hex');
+  return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
 }
 
+// What the client actually paid, in centavos, from the payment PayMongo
+// attaches to a link or checkout session. Null when the payload doesn't say.
+function paidCentavos(data) {
+  const payments = data?.attributes?.payments;
+  const first = Array.isArray(payments) ? payments[0] : null;
+  const amount = first?.data?.attributes?.amount ?? first?.attributes?.amount;
+  return Number.isFinite(Number(amount)) && amount !== null && amount !== undefined ? Number(amount) : null;
+}
+
+const toCentavos = pesos => Math.round(Number(pesos) * 100);
+
+// Today's date in Manila. toISOString() is UTC, which before 8 AM is still
+// yesterday — and would date the payment, and the ledger row, a day early.
+function manilaToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+}
+
+// A ticket counts as paid only when the amount matches the event's price —
+// checkout links created before the price was fixed on the server could carry
+// any amount. A mismatch is kept on the payment record for someone to review.
 async function handleCheckoutPaid(sb, sessionData) {
   const externalId = sessionData?.id;
   if (!externalId) return;
 
   const { data: payment } = await sb
     .from('payments')
-    .update({ status: 'paid', updated_at: new Date().toISOString() })
+    .select('id, reference_id, amount')
     .eq('external_id', externalId)
     .eq('type', 'event_ticket')
-    .select()
     .single();
+  if (!payment?.reference_id) return;
 
-  if (payment?.reference_id) {
+  const { data: registration } = await sb
+    .from('event_registrations')
+    .select('id, event_id')
+    .eq('id', payment.reference_id)
+    .single();
+  const { data: event } = registration
+    ? await sb.from('events').select('id, price').eq('id', registration.event_id).single()
+    : { data: null };
+
+  const lineItems = sessionData?.attributes?.line_items;
+  const requested = Array.isArray(lineItems)
+    ? lineItems.reduce((s, li) => s + Number(li?.amount ?? 0) * Number(li?.quantity ?? 1), 0)
+    : null;
+  const paid = paidCentavos(sessionData) ?? requested;
+  const matches = event && paid === toCentavos(event.price);
+
+  await sb
+    .from('payments')
+    .update({ status: matches ? 'paid' : 'amount_mismatch', updated_at: new Date().toISOString() })
+    .eq('id', payment.id);
+
+  if (matches) {
     await sb
       .from('event_registrations')
       .update({ payment_status: 'paid' })
@@ -119,23 +176,52 @@ function linkPaymentDetails(linkData) {
   return { method, reference: first?.data?.id ?? first?.id ?? linkData?.id ?? null };
 }
 
+// An invoice is marked paid only when what the client paid equals the
+// invoice amount. Links made before the amount was fixed on the server could
+// carry any amount, so a ₱1 payment must not settle a ₱10,000 invoice; the
+// mismatch is kept on the payment record for someone to review.
 async function handleLinkPaid(sb, linkData) {
   const externalId = linkData?.id;
   if (!externalId) return;
 
   const { data: payment } = await sb
     .from('payments')
-    .update({ status: 'paid', updated_at: new Date().toISOString() })
+    .select('id, reference_id, amount')
     .eq('external_id', externalId)
     .eq('type', 'invoice')
-    .select()
     .single();
 
   if (!payment?.reference_id) return;
 
   const invoiceId = Number(payment.reference_id);
+  const { data: current } = await sb
+    .from('invoices')
+    .select('id, amount, status')
+    .eq('id', invoiceId)
+    .single();
+  if (!current) return;
+
+  const paid = paidCentavos(linkData) ?? Number(linkData?.attributes?.amount);
+  if (paid !== toCentavos(current.amount)) {
+    await sb
+      .from('payments')
+      .update({ status: 'amount_mismatch', updated_at: new Date().toISOString() })
+      .eq('id', payment.id);
+    return;
+  }
+
+  await sb
+    .from('payments')
+    .update({ status: 'paid', updated_at: new Date().toISOString() })
+    .eq('id', payment.id);
+  if (current.status === 'Paid') return;   // a retried delivery
+
+  // The status rules only allow Paid after Issued, so a draft is issued first.
+  if (current.status === 'Draft') {
+    await sb.from('invoices').update({ status: 'Issued' }).eq('id', invoiceId);
+  }
+
   const { method, reference } = linkPaymentDetails(linkData);
-  const paidOn = new Date().toISOString().slice(0, 10);
 
   // Marking the invoice Paid is not enough on its own: without the payment
   // details the Official Receipt prints blank rows, and without a Cash Ledger
@@ -144,7 +230,7 @@ async function handleLinkPaid(sb, linkData) {
     .from('invoices')
     .update({
       status:            'Paid',
-      payment_date:      paidOn,
+      payment_date:      manilaToday(),
       payment_method:    method,
       payment_reference: reference,
       received_by:       'PayMongo (online payment)',
