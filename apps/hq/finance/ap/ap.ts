@@ -1,3 +1,4 @@
+import { pathTo } from '@shared/documents/docTransitions.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
@@ -317,8 +318,15 @@ export async function saveApproveBill() {
   const approver = (document.getElementById('ap-approver') as HTMLInputElement).value.trim();
   if (!approver) { toast('Approver name is required', 'error'); return; }
   const bill = _bills.find(b => b.id === _approvingBillId);
-  const ok = await updateBill(_approvingBillId, { status: 'Approved', approved_by: approver });
-  if (!ok) { toast('Could not approve expense', 'error'); return; }
+  // An approver may approve straight from Pending; the status rules still need
+  // it to pass through For Approval, so each step is saved in turn.
+  const steps = pathTo('bill', bill?.status ?? 'Pending', 'Approved');
+  if (!steps) { toast(`A ${bill?.status ?? ''} expense cannot be approved`, 'error'); return; }
+  for (const status of steps) {
+    const patch: Partial<Bill> = status === 'Approved' ? { status, approved_by: approver } : { status };
+    const ok = await updateBill(_approvingBillId, patch);
+    if (!ok) { toast('Could not approve expense', 'error'); loadFinance(); return; }
+  }
   toast('Expense approved', 'success');
   await logDocActivity('bill', _approvingBillId, bill?.expense_number ?? null, 'approved', approver);
   _approvingBillId = null;
@@ -326,14 +334,26 @@ export async function saveApproveBill() {
   loadFinance();
 }
 
+// Rejected is its own status (the rules don't allow For Approval → Pending);
+// "Back to Pending" then lets whoever raised it fix it and submit again.
 export async function rejectBill(id: number) {
-  if (!confirm('Reject this expense and return it to Pending?')) return;
+  if (!confirm('Reject this expense? It can be sent back to Pending to fix and resubmit.')) return;
   const bill = _bills.find(b => b.id === id);
-  const ok = await updateBill(id, { status: 'Pending' });
+  const ok = await updateBill(id, { status: 'Rejected' });
   if (!ok) { toast('Could not reject expense', 'error'); return; }
-  toast('Expense returned to Pending', '');
+  toast('Expense rejected', '');
   const user = await getCurrentUser();
   await logDocActivity('bill', id, bill?.expense_number ?? null, 'rejected', user?.name ?? user?.email ?? null);
+  loadFinance();
+}
+
+export async function reopenRejectedBill(id: number) {
+  const bill = _bills.find(b => b.id === id);
+  const ok = await updateBill(id, { status: 'Pending' });
+  if (!ok) { toast('Could not reopen expense', 'error'); return; }
+  toast('Expense back to Pending — edit it and submit again', '');
+  const user = await getCurrentUser();
+  await logDocActivity('bill', id, bill?.expense_number ?? null, 'updated', user?.name ?? user?.email ?? null, 'Reopened after rejection');
   loadFinance();
 }
 

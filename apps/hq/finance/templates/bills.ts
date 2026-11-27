@@ -1,3 +1,4 @@
+import { statusOptions } from '@shared/documents/docTransitions.ts';
 import type { Bill, Project } from '@shared/types.ts';
 import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
@@ -20,11 +21,12 @@ export function displayDate(val: string | null | undefined): string {
 }
 
 export const AP_CATEGORIES = ['Office','Software','Marketing','Travel','Events','Utilities','Taxes','Payroll','Freelancers','Suppliers','Miscellaneous'];
-export const AP_STATUSES   = ['Pending','For Approval','Approved','Paid','Cancelled'];
+export const AP_STATUSES   = ['Pending','For Approval','Approved','Rejected','Paid','Cancelled'];
 export const AP_STATUS_CLASS: Record<string, string> = {
   'Pending':      'pending',
   'For Approval': 'for-approval',
   'Approved':     'ap-approved',
+  'Rejected':     'rejected',
   'Paid':         'paid',
   'Cancelled':    'cancelled',
 };
@@ -70,6 +72,11 @@ export function apRowHTML(b: Bill, projects: Project[], paperclip = ''): string 
       <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="printExpenseVoucher(${b.id})">PDF</button>
       ${activityBtn}
       <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-3)" onclick="archiveBill(${b.id})">Archive</button>`;
+  } else if (b.status === 'Rejected') {
+    actions = `
+      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="reopenRejectedBill(${b.id})">Back to Pending</button>
+      ${activityBtn}
+      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteBill(${b.id})">Delete</button>`;
   } else if (b.status === 'Cancelled') {
     actions = `
       ${activityBtn}
@@ -102,7 +109,9 @@ export function billFormHTML(
   const ewtOpts  = ewtRates.map(e => `<option${e === (b.ewt ?? '0%') ? ' selected' : ''}>${e}</option>`).join('');
   const projOpts = `<option value="">— No project —</option>` +
     projects.map(p => `<option value="${p.id}"${b.project_id === p.id ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
-  const statusOpts = AP_STATUSES.map(s => `<option${s === b.status ? ' selected' : ''}>${s}</option>`).join('');
+  // Only where this expense can go next — the database refuses the rest.
+  const statusOpts = statusOptions('bill', b.status ?? 'Pending')
+    .map(s => `<option${s === b.status ? ' selected' : ''}>${s}</option>`).join('');
 
   return `<div class="form-grid">
     <div class="form-group"><div class="form-label">Expense #</div><input class="form-input" id="fb-expense-num" value="${escapeHtml(b.expense_number ?? '')}" placeholder="Auto-generated" ${isEdit ? '' : 'readonly'}/></div>

@@ -54,7 +54,7 @@ import {
   addInvoiceRow, recalcInvoice, togglePaymentFields,
   openAddBill, openEditBill, handleDeleteBill, saveBill,
   openUploadReceipt, openBillReceipt,
-  submitBillForApproval, approveBill, saveApproveBill, rejectBill,
+  submitBillForApproval, approveBill, saveApproveBill, rejectBill, reopenRejectedBill,
   markBillPaid, archiveBill, printExpenseVoucher,
   setApFilter, clearApFilters, setApBillPage,
   openAddPO, openEditPO, savePO, handleDeletePO,
@@ -526,7 +526,7 @@ declare global {
     openUploadReceipt: typeof openUploadReceipt; openBillReceipt: typeof openBillReceipt;
     submitBillForApproval: typeof submitBillForApproval;
     approveBill: typeof approveBill; saveApproveBill: typeof saveApproveBill;
-    rejectBill: typeof rejectBill; markBillPaid: typeof markBillPaid;
+    rejectBill: typeof rejectBill; reopenRejectedBill: typeof reopenRejectedBill; markBillPaid: typeof markBillPaid;
     archiveBill: typeof archiveBill; printExpenseVoucher: typeof printExpenseVoucher;
     setApFilter: typeof setApFilter; clearApFilters: typeof clearApFilters;
     setApBillPage: typeof setApBillPage;
@@ -627,7 +627,7 @@ Object.assign(window, {
   showReceivablesTab, showAnalysisTab,
   openAddBill, openEditBill, handleDeleteBill, saveBill,
   openUploadReceipt, openBillReceipt,
-  submitBillForApproval, approveBill, saveApproveBill, rejectBill,
+  submitBillForApproval, approveBill, saveApproveBill, rejectBill, reopenRejectedBill,
   markBillPaid, archiveBill, printExpenseVoucher,
   setApFilter, clearApFilters, setApBillPage,
   // Purchase Orders

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  canTransition, nextStatuses, statusOptions, explainTransitionError,
+  canTransition, nextStatuses, statusOptions, explainTransitionError, pathTo,
 } from './docTransitions.ts';
 
 // These mirror database/schema/hq/documents/doc-state-machine.sql. If a case here
@@ -123,5 +123,21 @@ describe('explainTransitionError', () => {
   it('returns null for unrelated errors so the caller can fall back', () => {
     expect(explainTransitionError('duplicate key value violates unique constraint')).toBeNull();
     expect(explainTransitionError('')).toBeNull();
+  });
+});
+
+describe('pathTo', () => {
+  it('takes every step the rules require for a Pending expense to be approved', () => {
+    expect(pathTo('bill', 'Pending', 'Approved')).toEqual(['For Approval', 'Approved']);
+  });
+  it('is a single step when that move is allowed directly', () => {
+    expect(pathTo('bill', 'For Approval', 'Approved')).toEqual(['Approved']);
+  });
+  it('is empty when already there', () => {
+    expect(pathTo('bill', 'Approved', 'Approved')).toEqual([]);
+  });
+  it('is null when the target cannot be reached', () => {
+    expect(pathTo('bill', 'Paid', 'Approved')).toBeNull();
+    expect(pathTo('bill', 'Cancelled', 'Approved')).toBeNull();
   });
 });

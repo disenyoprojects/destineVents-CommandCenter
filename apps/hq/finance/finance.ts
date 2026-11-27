@@ -53,7 +53,7 @@ import {
   setApFilter, clearApFilters, setApBillPage,
   openAddBill, openEditBill, saveBill, handleDeleteBill,
   openUploadReceipt, openBillReceipt, submitBillForApproval,
-  approveBill, saveApproveBill, rejectBill,
+  approveBill, saveApproveBill, rejectBill, reopenRejectedBill,
   markBillPaid, archiveBill, printExpenseVoucher,
 } from './ap/ap.ts';
 import {
@@ -105,7 +105,7 @@ export {
   setApFilter, clearApFilters, setApBillPage,
   openAddBill, openEditBill, saveBill, handleDeleteBill,
   openUploadReceipt, openBillReceipt, submitBillForApproval,
-  approveBill, saveApproveBill, rejectBill,
+  approveBill, saveApproveBill, rejectBill, reopenRejectedBill,
   markBillPaid, archiveBill, printExpenseVoucher,
   renderPO,
   openAddPO, openEditPO, savePO, handleDeletePO,

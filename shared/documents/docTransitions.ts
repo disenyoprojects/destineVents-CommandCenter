@@ -86,6 +86,25 @@ export function nextStatuses(kind: DocKind, from: string): readonly string[] {
   return TRANSITIONS[kind][from] ?? [];
 }
 
+// The shortest chain of allowed moves from one status to another, not counting
+// `from` itself — e.g. bill Pending → Approved is ['For Approval', 'Approved'].
+// Empty when already there; null when the target can't be reached. Lets a
+// one-click action (an approver approving a Pending expense) take every step
+// the database requires instead of jumping straight to the end.
+export function pathTo(kind: DocKind, from: string, to: string): string[] | null {
+  if (from === to) return [];
+  const queue: string[][] = [[from]];
+  const seen = new Set<string>([from]);
+  while (queue.length) {
+    const path = queue.shift()!;
+    for (const next of nextStatuses(kind, path[path.length - 1])) {
+      if (next === to) return [...path.slice(1), next];
+      if (!seen.has(next)) { seen.add(next); queue.push([...path, next]); }
+    }
+  }
+  return null;
+}
+
 // Saving a document without touching its status is always fine — the triggers
 // return early when old and new match — so treat that as allowed.
 export function canTransition(kind: DocKind, from: string, to: string): boolean {
