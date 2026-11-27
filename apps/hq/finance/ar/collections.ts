@@ -9,7 +9,7 @@ import { nextDocNumber } from '@shared/services/documents/docNumberService.ts';
 import { logDocActivity } from '@shared/services/documents/activityLogService.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
 import { canTransition } from '@shared/documents/docTransitions.ts';
-import { _invoices, _sobs, _projects } from '@hq/core/state.ts';
+import { _invoices, _sobs, _projects, _paymentsToReview } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Invoice, InvoiceLineItem, SOB } from '@shared/types.ts';
 import { createInvoice, upsertLineItems } from '@hq/finance/financeService.ts';
@@ -18,7 +18,7 @@ import {
   collectionFor, collectionsSummary, receiptsForSOB, sobOutcome, type SOBCollection,
 } from '../collectionsCalc.ts';
 import {
-  collectionsStatsHTML, collectionsFilterHTML, collectionRowHTML, sobPaymentFormHTML,
+  collectionsStatsHTML, collectionsFilterHTML, collectionRowHTML, sobPaymentFormHTML, paymentsToReviewHTML,
   matchesCollectionsFilter, COLLECTIONS_FILTERS, type CollectionsFilter,
 } from '../templates/collections.ts';
 import { syncInvoiceToLedger } from './invoiceLedger.ts';
@@ -59,7 +59,8 @@ export function renderCollections() {
   if (!statsEl || !filterEl || !tbodyEl) return;
 
   const rows = collectionRows();
-  statsEl.innerHTML = collectionsStatsHTML(collectionsSummary(rows));
+  statsEl.innerHTML = paymentsToReviewHTML(_paymentsToReview, _invoices)
+    + collectionsStatsHTML(collectionsSummary(rows));
 
   const counts = Object.fromEntries(
     COLLECTIONS_FILTERS.map(f => [f.key, rows.filter(r => matchesCollectionsFilter(r, f.key)).length]),

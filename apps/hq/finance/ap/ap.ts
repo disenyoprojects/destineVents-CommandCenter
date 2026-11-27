@@ -326,6 +326,10 @@ export async function saveApproveBill() {
     const patch: Partial<Bill> = status === 'Approved' ? { status, approved_by: approver } : { status };
     const ok = await updateBill(_approvingBillId, patch);
     if (!ok) { toast('Could not approve expense', 'error'); loadFinance(); return; }
+    // Logged as it happens, so a failure on the next step still leaves a trace.
+    if (status === 'For Approval') {
+      await logDocActivity('bill', _approvingBillId, bill?.expense_number ?? null, 'submitted', approver);
+    }
   }
   toast('Expense approved', 'success');
   await logDocActivity('bill', _approvingBillId, bill?.expense_number ?? null, 'approved', approver);

@@ -345,6 +345,14 @@ export async function saveInvoice() {
   if (_pendingSOBConvertId && !_editingInvoiceId) payload.sob_id = _pendingSOBConvertId;
 
   const before = _editingInvoiceId ? _invoices.find(i => i.id === _editingInvoiceId) : undefined;
+  // A PayMongo link is for a fixed amount. Once the invoice amount changes the
+  // old link would collect the wrong sum, so it is dropped and a new one can be
+  // made from the row.
+  if (before?.payment_url && Number(before.amount) !== amount) {
+    payload.payment_url = null;
+    payload.paymongo_link_id = null;
+    payload.payment_id = null;
+  }
   if (status === 'Paid' && before?.status !== 'Paid') {
     const overpaid = overpaysStatement({ ...(before ?? {}), ...payload }, amount);
     if (overpaid) { toast(overpaid, 'error'); return; }

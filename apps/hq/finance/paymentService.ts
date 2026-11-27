@@ -47,6 +47,18 @@ export async function createInvoicePaymentLink(params: {
   }
 }
 
+// Online payments a person has to look at: the amount didn't match what was
+// owed, or the invoice was cancelled after the link went out (webhook.ts).
+export async function fetchPaymentsToReview(): Promise<Payment[]> {
+  const { data, error } = await sb
+    .from('payments')
+    .select('*')
+    .in('status', ['amount_mismatch', 'needs_review'])
+    .order('updated_at', { ascending: false });
+  if (error) { handleServiceError('fetchPaymentsToReview', error); return []; }
+  return (data ?? []) as Payment[];
+}
+
 export async function fetchPaymentById(id: string): Promise<Payment | null> {
   const { data, error } = await sb.from('payments').select('*').eq('id', id).single();
   if (error) { handleServiceError('fetchPaymentById', error); return null; }

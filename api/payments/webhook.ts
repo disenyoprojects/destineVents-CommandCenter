@@ -72,8 +72,10 @@ function getRawBody(req) {
 }
 
 // How old a webhook may be. PayMongo signs the delivery time into the header,
-// so an older delivery is a replay of a captured request, not a retry.
-const SIGNATURE_TOLERANCE_SECONDS = 300;
+// so a much older delivery is a replay of a captured request.
+// PayMongo may resend a failed delivery with its original timestamp, so the
+// window is generous; every handler is safe to run twice.
+const SIGNATURE_TOLERANCE_SECONDS = 3600;
 
 // Format: t=TIMESTAMP,te=TEST_SIG,li=LIVE_SIG. Checks the signature for the
 // mode this deployment runs in, that the delivery is recent, and compares in
@@ -127,7 +129,7 @@ async function handleCheckoutPaid(sb, sessionData) {
 
   const { data: payment } = await sb
     .from('payments')
-    .select('id, reference_id, amount')
+    .select('id, reference_id, amount, metadata')
     .eq('external_id', externalId)
     .eq('type', 'event_ticket')
     .single();
@@ -147,7 +149,11 @@ async function handleCheckoutPaid(sb, sessionData) {
     ? lineItems.reduce((s, li) => s + Number(li?.amount ?? 0) * Number(li?.quantity ?? 1), 0)
     : null;
   const paid = paidCentavos(sessionData) ?? requested;
-  const matches = event && paid === toCentavos(event.price);
+  // Sessions created since the server sets the price record it on the
+  // payment, so a later price change doesn't reject a correct payment. Older
+  // sessions could carry any amount and are checked against the event price.
+  const expected = payment.metadata?.server_priced ? toCentavos(payment.amount) : event && toCentavos(event.price);
+  const matches = expected !== null && expected !== undefined && paid === expected;
 
   await sb
     .from('payments')
@@ -196,50 +202,55 @@ async function handleLinkPaid(sb, linkData) {
   const invoiceId = Number(payment.reference_id);
   const { data: current } = await sb
     .from('invoices')
-    .select('id, amount, status')
+    .select('id, amount, status, archived_at')
     .eq('id', invoiceId)
     .single();
   if (!current) return;
 
-  const paid = paidCentavos(linkData) ?? Number(linkData?.attributes?.amount);
-  if (paid !== toCentavos(current.amount)) {
-    await sb
-      .from('payments')
-      .update({ status: 'amount_mismatch', updated_at: new Date().toISOString() })
-      .eq('id', payment.id);
-    return;
-  }
-
-  await sb
+  const setPaymentStatus = status => sb
     .from('payments')
-    .update({ status: 'paid', updated_at: new Date().toISOString() })
+    .update({ status, updated_at: new Date().toISOString() })
     .eq('id', payment.id);
-  if (current.status === 'Paid') return;   // a retried delivery
 
-  // The status rules only allow Paid after Issued, so a draft is issued first.
-  if (current.status === 'Draft') {
-    await sb.from('invoices').update({ status: 'Issued' }).eq('id', invoiceId);
+  const paid = paidCentavos(linkData) ?? Number(linkData?.attributes?.amount);
+  if (paid !== toCentavos(current.amount)) { await setPaymentStatus('amount_mismatch'); return; }
+
+  // Money arrived for an invoice that was cancelled or archived after the link
+  // went out: the status rules won't let it become Paid, so someone decides.
+  if (current.status === 'Cancelled' || current.archived_at) { await setPaymentStatus('needs_review'); return; }
+
+  await setPaymentStatus('paid');
+
+  if (current.status !== 'Paid') {
+    // The status rules only allow Paid after Issued, so a draft is issued first.
+    if (current.status === 'Draft') {
+      const { error } = await sb.from('invoices').update({ status: 'Issued' }).eq('id', invoiceId);
+      if (error) throw new Error(`Could not issue invoice ${invoiceId}: ${error.message}`);
+    }
+
+    const { method, reference } = linkPaymentDetails(linkData);
+
+    // Marking the invoice Paid is not enough on its own: without the payment
+    // details the Official Receipt prints blank rows, and without a Cash Ledger
+    // row the whole Finance dashboard behaves as if the money never arrived.
+    const { error } = await sb
+      .from('invoices')
+      .update({
+        status:            'Paid',
+        payment_date:      manilaToday(),
+        payment_method:    method,
+        payment_reference: reference,
+        received_by:       'PayMongo (online payment)',
+      })
+      .eq('id', invoiceId);
+    if (error) throw new Error(`Could not mark invoice ${invoiceId} paid: ${error.message}`);
   }
 
-  const { method, reference } = linkPaymentDetails(linkData);
-
-  // Marking the invoice Paid is not enough on its own: without the payment
-  // details the Official Receipt prints blank rows, and without a Cash Ledger
-  // row the whole Finance dashboard behaves as if the money never arrived.
-  const { data: invoice } = await sb
-    .from('invoices')
-    .update({
-      status:            'Paid',
-      payment_date:      manilaToday(),
-      payment_method:    method,
-      payment_reference: reference,
-      received_by:       'PayMongo (online payment)',
-    })
-    .eq('id', invoiceId)
-    .select()
-    .single();
-
-  if (invoice) await postInvoiceToLedger(sb, invoice);
+  // Always attempted, even when the invoice was already Paid: a retried
+  // delivery must still post the ledger row a failed first attempt left
+  // behind. postInvoiceToLedger skips a row that already exists.
+  const { data: invoice } = await sb.from('invoices').select('*').eq('id', invoiceId).single();
+  if (invoice?.status === 'Paid') await postInvoiceToLedger(sb, invoice);
 }
 
 // Server-side mirror of syncInvoiceToLedger (apps/hq/finance/ar/ar.ts). The

@@ -179,7 +179,8 @@ export function calcFinanceSummary(
   const sobRows       = collectionsSummary(sobs.filter(isBilledSOB).map(s => collectionFor(s, liveInvoices, today)));
   const standalone    = liveInvoices.filter(i => isOutstandingInvoice(i) && !isCoveredBySOB(i, sobs));
   const arOutstanding = sobRows.outstanding + standalone.reduce((s, i) => s + (i.amount || 0), 0);
-  const apOutstanding    = liveBills.filter(b => !['Paid', 'Cancelled'].includes(b.status)).reduce((s, b) => s + (b.amount || 0), 0);
+  // A rejected expense isn't owed unless it is reopened and approved.
+  const apOutstanding    = liveBills.filter(b => !['Paid', 'Cancelled', 'Rejected'].includes(b.status)).reduce((s, b) => s + (b.amount || 0), 0);
   const revenueCollected = paidInvoices.reduce((s, i) => s + (i.amount || 0), 0);
   const expensesPaid     = paidBills.reduce((s, b) => s + (b.amount || 0), 0);
 
@@ -193,7 +194,7 @@ export function calcFinanceSummary(
 
   // Derived, not stored — nothing in the app ever wrote the 'Overdue' status.
   const overdueInvoices = standalone.filter(i => isOverdueInvoice(i, today));
-  const pendingBills    = liveBills.filter(b => !['Paid', 'Cancelled'].includes(b.status));
+  const pendingBills    = liveBills.filter(b => !['Paid', 'Cancelled', 'Rejected'].includes(b.status));
   const payrollDue      = payrollRuns.filter(p => p.status === 'Pending').reduce((s, p) => s + (p.net || 0), 0);
 
   const collectedToday = paidInvoices

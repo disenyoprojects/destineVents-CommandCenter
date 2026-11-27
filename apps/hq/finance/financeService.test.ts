@@ -56,6 +56,10 @@ describe('calcFinanceSummary', () => {
     expect(summary([inv('Paid', 3000), archived]).revenueCollected).toBe(3000);
   });
 
+  it('does not count a rejected expense as owed', () => {
+    expect(summary([], [bill('Pending', 2000), bill('Rejected', 9000)]).apOutstanding).toBe(2000);
+  });
+
   it('excludes archived bills from AP outstanding', () => {
     const archived = bill('Pending', 9000, { archived_at: '2026-08-01T00:00:00Z' });
     expect(summary([], [bill('Pending', 2000), archived]).apOutstanding).toBe(2000);

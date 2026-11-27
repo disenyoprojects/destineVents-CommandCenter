@@ -4,7 +4,7 @@
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
-import type { Invoice, Project } from '@shared/types.ts';
+import type { Invoice, Payment, Project } from '@shared/types.ts';
 import { toLocalDate } from '../collectionsCalc.ts';
 import type {
   CollectionStatus, CollectionsSummary, SOBCollection, SOBOutcome,
@@ -61,6 +61,27 @@ function statCard(label: string, value: string, color: string, sub = ''): string
         <div style="font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:700;color:${color}">${value}</div>
         ${sub ? `<div style="font-size:10px;color:var(--ink-3);margin-top:2px">${sub}</div>` : ''}
       </div>`;
+}
+
+// Online payments that arrived but couldn't be applied (webhook.ts): the amount
+// didn't match what was owed, or the invoice had been cancelled. Shown above
+// Collections so the money is never silently parked.
+export function paymentsToReviewHTML(payments: Payment[], invoices: Invoice[]): string {
+  if (!payments.length) return '';
+  const rows = payments.map(p => {
+    const invoice = p.type === 'invoice' ? invoices.find(i => String(i.id) === p.reference_id) : undefined;
+    const what = invoice
+      ? `${escapeHtml(invoice.or_num)} · ${escapeHtml(invoice.client ?? '')} (invoice ${formatCurrency(invoice.amount)})`
+      : p.type === 'event_ticket' ? 'Event ticket' : `Reference ${escapeHtml(p.reference_id ?? '—')}`;
+    const why = p.status === 'needs_review' ? 'invoice was cancelled or archived' : 'amount did not match';
+    return `<li>${formatCurrency(p.amount)} — ${what} — <em>${why}</em> · ${displayDate(p.updated_at)}</li>`;
+  }).join('');
+  return `
+    <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:10px 14px;margin-bottom:12px;font-size:12px;color:#92400e">
+      <strong>${payments.length} online payment${payments.length !== 1 ? 's' : ''} need${payments.length === 1 ? 's' : ''} review.</strong>
+      Money was received through PayMongo but not applied. Check PayMongo, then record or refund it.
+      <ul style="margin:6px 0 0;padding-left:18px">${rows}</ul>
+    </div>`;
 }
 
 export function collectionsStatsHTML(summary: CollectionsSummary): string {

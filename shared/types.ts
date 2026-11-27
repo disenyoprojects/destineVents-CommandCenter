@@ -320,7 +320,9 @@ export interface EventRegistration {
   payment_status: string | null;
 }
 
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled';
+// amount_mismatch / needs_review: money arrived through PayMongo but did not
+// match what was owed, or its invoice was cancelled — a person has to decide.
+export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'cancelled' | 'amount_mismatch' | 'needs_review';
 export type PaymentType = 'event_ticket' | 'invoice';
 
 export interface Payment {

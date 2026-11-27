@@ -5,7 +5,7 @@ import type {
   Client, Proposal, Partner, Document, Invoice, Bill,
   PayrollRun, Project, ImpactEntry, BirFiling, Event, EventRegistration, SOB, UserRole, Meeting,
   PurchaseOrder, FinancialAccount, CashLedgerEntry, FounderCapitalEntry, Budget,
-  FinanceAttachment,
+  FinanceAttachment, Payment,
 } from '@shared/types.ts';
 
 export let _userRole: UserRole = 'admin';
@@ -73,3 +73,6 @@ export function setBudgets(v: Budget[]): void { _budgets = v; }
 
 export let _attachments: FinanceAttachment[] = [];
 export function setAttachments(v: FinanceAttachment[]): void { _attachments = v; }
+
+export let _paymentsToReview: Payment[] = [];
+export function setPaymentsToReview(v: Payment[]): void { _paymentsToReview = v; }

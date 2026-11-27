@@ -55,7 +55,12 @@ function makeSb(options: StubOptions = {}) {
         payments: options.payment, invoices: options.invoice,
         event_registrations: options.registration, events: options.event,
       };
-      chain.single = () => Promise.resolve({ data: single[table] ?? null, error: null });
+      // An array answers successive reads in turn (the invoice before and after it is updated).
+      chain.single = () => {
+        const value = single[table];
+        const data = Array.isArray(value) ? value.shift() : value;
+        return Promise.resolve({ data: data ?? null, error: null });
+      };
 
       // Awaiting the chain resolves to the table's read result.
       chain.then = (resolve: (v: unknown) => unknown) => {
@@ -168,7 +173,7 @@ describe('handleLinkPaid', () => {
   it('records the payment details on the invoice, not just the Paid status', async () => {
     const sb = makeSb({
       payment: { id: 'p1', reference_id: '7' },
-      invoice: INVOICE,
+      invoice: [{ ...INVOICE, status: 'Issued' }, { ...INVOICE, status: 'Paid' }],
       accounts: [ACTIVE_ACCOUNT],
     });
 
@@ -212,7 +217,7 @@ describe('handleLinkPaid — the amount has to match', () => {
   it('issues a draft invoice before marking it paid, as the status rules require', async () => {
     const sb = makeSb({
       payment: { id: 'p1', reference_id: '7' },
-      invoice: { ...INVOICE, status: 'Draft' },
+      invoice: [{ ...INVOICE, status: 'Draft' }, { ...INVOICE, status: 'Paid' }],
       accounts: [ACTIVE_ACCOUNT],
     });
     await handleLinkPaid(sb, paidLink(2_500_000));
@@ -220,14 +225,28 @@ describe('handleLinkPaid — the amount has to match', () => {
     expect(sb.updates.invoices?.[1]).toMatchObject({ status: 'Paid' });
   });
 
-  it('leaves an invoice that is already paid alone on a retried delivery', async () => {
+  it('on a retried delivery, leaves the paid invoice alone but still posts a missing ledger row', async () => {
+    const paidInvoice = { ...INVOICE, status: 'Paid' };
     const sb = makeSb({
       payment: { id: 'p1', reference_id: '7' },
-      invoice: { ...INVOICE, status: 'Paid' },
+      invoice: [paidInvoice, paidInvoice],
+      ledgerRows: [],
       accounts: [ACTIVE_ACCOUNT],
     });
     await handleLinkPaid(sb, paidLink(2_500_000));
     expect(sb.updates.invoices).toBeUndefined();
+    expect(sb.inserts.cash_ledger).toHaveLength(1);
+  });
+
+  it('parks a payment for a cancelled invoice for review instead of losing it', async () => {
+    const sb = makeSb({
+      payment: { id: 'p1', reference_id: '7' },
+      invoice: { ...INVOICE, status: 'Cancelled' },
+      accounts: [ACTIVE_ACCOUNT],
+    });
+    await handleLinkPaid(sb, paidLink(2_500_000));
+    expect(sb.updates.invoices).toBeUndefined();
+    expect(sb.updates.payments?.[0]).toMatchObject({ status: 'needs_review' });
   });
 });
 
@@ -246,6 +265,16 @@ describe('handleCheckoutPaid — ticket price has to match', () => {
     const sb = makeSb(base);
     await handleCheckoutPaid(sb, session(50_000));
     expect(sb.updates.payments?.[0]).toMatchObject({ status: 'paid' });
+    expect(sb.updates.event_registrations?.[0]).toEqual({ payment_status: 'paid' });
+  });
+
+  it('trusts the server-set amount of a newer checkout even if the price changed since', async () => {
+    const sb = makeSb({
+      ...base,
+      payment: { id: 'p2', reference_id: '55', amount: 500, metadata: { server_priced: true } },
+      event: { id: 9, price: 650 },
+    });
+    await handleCheckoutPaid(sb, session(50_000));
     expect(sb.updates.event_registrations?.[0]).toEqual({ payment_status: 'paid' });
   });
 
@@ -276,8 +305,13 @@ describe('verifySignature', () => {
     expect(verifySignature(BODY, `t=${t},te=,li=${sign(t)}`, SECRET, { liveMode: true, now: NOW })).toBe(true);
   });
 
-  it('refuses a delivery older than five minutes — a replay', () => {
-    const old = t - 301;
+  it('accepts a resend within the hour, as PayMongo may keep the first timestamp', () => {
+    const recent = t - 1800;
+    expect(verifySignature(BODY, `t=${recent},te=${sign(recent)}`, SECRET, { now: NOW })).toBe(true);
+  });
+
+  it('refuses a delivery older than an hour — a replay', () => {
+    const old = t - 3601;
     expect(verifySignature(BODY, `t=${old},te=${sign(old)}`, SECRET, { now: NOW })).toBe(false);
   });
 

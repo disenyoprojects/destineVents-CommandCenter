@@ -116,7 +116,9 @@ module.exports = async function handler(req, res) {
         status: 'pending',
         type: 'event_ticket',
         reference_id: String(registrationId),
-        metadata: { event_id: event.id, registration_id: registrationId },
+        // server_priced: the amount above came from the event, not the request,
+        // so the webhook can trust it even if the event's price changes later.
+        metadata: { event_id: event.id, registration_id: registrationId, server_priced: true },
       })
       .select()
       .single();

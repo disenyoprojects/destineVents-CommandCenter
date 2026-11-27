@@ -29,6 +29,10 @@
 --   6. A Cash Ledger entry can be posted only once per source document.
 --   7. New records get ids from a counter instead of the clock — two records
 --      saved in the same second used to clash.
+--   8. Only an admin can change a user's role, email, required hours or
+--      completion date (users still edit their own name, school, program).
+--   9. Payroll rows in the Cash Ledger are admin-only, like payroll itself.
+--  10. A public event registration can't be created already marked paid.
 --
 -- Safe to re-run. Run in Supabase -> SQL Editor, BEFORE deploying the matching
 -- app version (it sends the user's sign-in with payment links and AI requests).
@@ -206,18 +210,82 @@ begin
   end loop;
 end $$;
 
+-- ── 8. Fields only an admin may change on a user ─────────────────────────────
+-- A user may edit their own name, school and program (intern_update_own_profile)
+-- but not their role, email, required hours, completion date or requested role.
+-- Server-side calls (signup trigger, /api/admin/*) have no signed-in user and
+-- are left alone.
+create or replace function public.trg_intern_users_admin_fields()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or public.current_user_role() = 'admin' then
+    return new;
+  end if;
+  if new.role           is distinct from old.role
+  or new.email          is distinct from old.email
+  or new.required_hours is distinct from old.required_hours
+  or new.completed_at   is distinct from old.completed_at
+  or new.requested_role is distinct from old.requested_role then
+    raise exception 'Only an admin can change a user''s role, email, required hours or completion.';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists intern_users_admin_fields on intern_users;
+create trigger intern_users_admin_fields
+  before update on intern_users
+  for each row execute function public.trg_intern_users_admin_fields();
+
+-- ── 9. Payroll stays admin-only inside the Cash Ledger too ───────────────────
+-- Each payroll run posts a ledger row naming the person and their pay, so the
+-- ledger policies above exclude those rows for everyone but an admin.
+drop policy if exists "finance_write" on cash_ledger;
+drop policy if exists "finance_read" on cash_ledger;
+create policy "finance_write" on cash_ledger for all to authenticated
+  using (public.is_finance_manager()
+         and (source_type is distinct from 'payroll' or public.current_user_role() = 'admin'))
+  with check (public.is_finance_manager()
+         and (source_type is distinct from 'payroll' or public.current_user_role() = 'admin'));
+create policy "finance_read" on cash_ledger for select to authenticated
+  using (public.is_finance_reader()
+         and (source_type is distinct from 'payroll' or public.current_user_role() = 'admin'));
+
+-- ── 10. Public event sign-up can't arrive already "paid" ─────────────────────
+-- Visitors register without logging in. They could send payment_status 'paid'
+-- themselves and skip paying; now a new registration can only be unpaid.
+do $$
+begin
+  if to_regclass('public.event_registrations') is null then return; end if;
+  drop policy if exists "public_register" on event_registrations;
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'public' and table_name = 'event_registrations'
+                and column_name = 'payment_status') then
+    create policy "public_register" on event_registrations for insert to anon
+      with check ((payment_status is null or payment_status = 'pending') and payment_id is null);
+  else
+    create policy "public_register" on event_registrations for insert to anon
+      with check (true);
+  end if;
+end $$;
+
 -- ── Checks (read-only) — read these after running ────────────────────────────
--- a) Duplicate ledger postings (expect no rows).
+
+-- a) Every rule on event registrations. If one lets "anon" SELECT, it exposes
+--    every registrant's name, email and phone — tell Gab before deploying.
+select policyname, roles, cmd from pg_policies where tablename = 'event_registrations';
+
+-- b) Duplicate ledger postings (expect no rows).
 select source_type, source_id, count(*) as rows
   from cash_ledger
  where source_type is not null and source_id is not null
  group by source_type, source_id
 having count(*) > 1;
 
--- b) Tables whose id still comes from the clock (expect no rows).
+-- c) Tables whose id still comes from the clock (expect no rows).
 select table_name
   from information_schema.columns
  where table_schema = 'public' and column_name = 'id' and column_default ilike '%epoch%';
 
--- c) Every role in use, so the access rules above can be checked against real accounts.
+-- d) Every role in use, so the access rules above can be checked against real accounts.
 select role, count(*) as users from intern_users group by role order by role;

@@ -20,7 +20,7 @@ import {
   _accounts, _ledger, _founderCapital,
   setClients, setProjects, setPartners, setInvoices, setBills,
   setPayroll, setBirFilings, setSOBs, setPOs,
-  setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments,
+  setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview,
 } from '@hq/core/state.ts';
 import { cashPosition, founderEquity } from './ledgerCalc.ts';
 import { monthlySummary, expenseByCategory, revenueByCategory } from './reportsCalc.ts';
@@ -28,6 +28,7 @@ import { barChartHTML, chartHeadingHTML, monthlyBarsHTML, cashFlowTrendHTML } fr
 import { renderSOB } from './sob.ts';
 import { renderCollections } from './ar/collections.ts';
 import { fetchAttachments } from './attachmentService.ts';
+import { fetchPaymentsToReview } from './paymentService.ts';
 import { renderPayroll } from './payroll.ts';
 import type { Invoice, Bill } from '@shared/types.ts';
 
@@ -138,7 +139,7 @@ export {
 const gEl = (id: string) => document.getElementById(id)!;
 
 export async function loadFinance() {
-  const [inv, bil, pay, bir, clients, projs, parts, sobs, pos, accts, ledger, founder, budgets, attachments] = await Promise.all([
+  const [inv, bil, pay, bir, clients, projs, parts, sobs, pos, accts, ledger, founder, budgets, attachments, toReview] = await Promise.all([
     fetchInvoices(),
     fetchBills(),
     fetchPayrollRuns(),
@@ -153,6 +154,7 @@ export async function loadFinance() {
     fetchFounderCapital(),
     fetchBudgets(),
     fetchAttachments(),
+    fetchPaymentsToReview(),
   ]);
   setClients(clients || []);
   setProjects(projs || []);
@@ -168,6 +170,7 @@ export async function loadFinance() {
   setFounderCapital(founder || []);
   setBudgets(budgets || []);
   setAttachments(attachments || []);
+  setPaymentsToReview(toReview || []);
   renderFinanceOverview(_invoices, _bills);
   renderReceivablesDashboard();
   renderARPipeline();
