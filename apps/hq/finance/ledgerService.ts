@@ -61,6 +61,19 @@ export async function createLedgerEntry(data: Partial<CashLedgerEntry>): Promise
   return (result as CashLedgerEntry[] | null)?.[0] ?? null;
 }
 
+// Posting for a source document (receipt, expense, payroll). The database
+// allows one row per source (migration 024), so a second save racing the first
+// is refused with a unique violation — that means "already posted", not an
+// error worth showing anyone.
+export async function insertSourceLedgerRow(
+  data: Partial<CashLedgerEntry>,
+): Promise<CashLedgerEntry | 'duplicate' | null> {
+  const { data: result, error } = await sb.from('cash_ledger').insert(data).select();
+  if (error?.code === '23505') return 'duplicate';
+  if (error) { handleServiceError('insertSourceLedgerRow', error); return null; }
+  return (result as CashLedgerEntry[] | null)?.[0] ?? null;
+}
+
 export async function updateLedgerEntry(id: number, data: Partial<CashLedgerEntry>): Promise<boolean> {
   const { error } = await sb.from('cash_ledger').update(data).eq('id', id);
   if (error) { handleServiceError('updateLedgerEntry', error); return false; }

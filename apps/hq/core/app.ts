@@ -155,6 +155,9 @@ function applyHQRoleAccess(role: UserRole) {
   // Only admin can switch to the Intern portal
   const switchBtn = document.getElementById('nav-switch-intern');
   if (switchBtn) switchBtn.style.display = 'none';
+  // Payroll is admin-only (founder's decision, 25 Nov); the database refuses
+  // everyone else, so the tab would only ever show an empty table.
+  document.querySelectorAll<HTMLElement>('[data-admin-only]').forEach(el => { el.style.display = 'none'; });
   if (role === 'external_accountant') {
     document.body.classList.add('hq-readonly');
   }

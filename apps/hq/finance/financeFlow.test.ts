@@ -16,9 +16,13 @@ let _rows: CashLedgerEntry[] = [];
 let _nextId = 1;
 
 vi.mock('./ledgerService.ts', () => ({
-  createLedgerEntry: vi.fn(async (payload: Partial<CashLedgerEntry>) => {
+  // Behaves like the database's one-row-per-source rule (migration 024).
+  insertSourceLedgerRow: vi.fn(async (payload: Partial<CashLedgerEntry>) => {
+    if (_rows.some(r => r.source_type === payload.source_type && r.source_id === payload.source_id)) {
+      return 'duplicate';
+    }
     const row = { id: _nextId++, ...payload } as CashLedgerEntry;
-    _rows.push(row);
+    _rows = [..._rows, row];
     return row;
   }),
   updateLedgerEntry: vi.fn(async (id: number, changes: Partial<CashLedgerEntry>) => {
@@ -37,7 +41,8 @@ vi.mock('./ledgerService.ts', () => ({
     _rows.filter(r => r.source_type === sourceType && r.source_id === sourceId)),
 }));
 
-const { syncSourceLedger, reverseSourceFromLedger } = await import('./ledgerPosting.ts');
+const { syncSourceLedger, reverseSourceFromLedger, postSourceToLedger } = await import('./ledgerPosting.ts');
+const ledgerService = await import('./ledgerService.ts');
 const { cashPosition, accountBalance, runningBalanceMap } = await import('./ledgerCalc.ts');
 const { monthlySummary, profitAndLoss, ALL_PERIODS } = await import('./reportsCalc.ts');
 
@@ -102,6 +107,14 @@ describe('finance flow — a payment reaches the ledger', () => {
   it('does not double-post when the same payment is saved twice', async () => {
     await syncSourceLedger(invoicePosting());
     expect(await syncSourceLedger(invoicePosting())).toBe('unchanged');
+    expect(_rows).toHaveLength(1);
+  });
+
+  it('treats losing a race to another save as already posted, not an error', async () => {
+    await syncSourceLedger(invoicePosting());
+    // The other save's row exists, but this one looked before it landed.
+    vi.mocked(ledgerService.findLedgerBySource).mockResolvedValueOnce([]);
+    expect(await postSourceToLedger(invoicePosting())).toBe('exists');
     expect(_rows).toHaveLength(1);
   });
 

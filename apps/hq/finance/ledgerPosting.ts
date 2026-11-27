@@ -3,8 +3,9 @@
 // source document is deleted. Postings are idempotent — keyed on
 // (source_type, source_id) so a document can never double-post.
 import type { AccountType, FinancialAccount, CashLedgerEntry } from '@shared/types.ts';
+import { localISODate } from '@shared/utils/dateUtils.ts';
 import {
-  createLedgerEntry, deleteLedgerEntry, findLedgerBySource, updateLedgerEntry,
+  insertSourceLedgerRow, deleteLedgerEntry, findLedgerBySource, updateLedgerEntry,
 } from './ledgerService.ts';
 
 export type LedgerSourceType = 'invoice' | 'bill' | 'payroll';
@@ -75,7 +76,7 @@ export async function postSourceToLedger(input: PostToLedgerInput): Promise<Post
 
     const payload: Partial<CashLedgerEntry> = {
       reference_no: input.referenceNo,
-      txn_date: input.txnDate || new Date().toISOString().slice(0, 10),
+      txn_date: input.txnDate || localISODate(),
       description: input.description,
       project_id: input.projectId ?? null,
       category: input.category,
@@ -88,7 +89,8 @@ export async function postSourceToLedger(input: PostToLedgerInput): Promise<Post
       source_type: input.sourceType,
       source_id: input.sourceId,
     };
-    const result = await createLedgerEntry(payload);
+    const result = await insertSourceLedgerRow(payload);
+    if (result === 'duplicate') return 'exists';
     return result ? 'posted' : 'error';
   } catch (error) {
     console.error('postSourceToLedger failed:', error);
