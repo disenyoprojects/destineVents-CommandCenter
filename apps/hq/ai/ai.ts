@@ -1,3 +1,4 @@
+import { sb } from '@shared/core/supabase.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { todayISO } from '@shared/utils/dateUtils.ts';
 import { fetchClients } from '@hq/clients/clientService.ts';
@@ -140,14 +141,13 @@ export async function simulateAI() {
     const contextData = (client || project) ? await fetchAIContextData(client, project) : null;
     const prompt = buildAIPrompt(templateName, client, project, context, contextData);
 
+    // The server checks the sign-in and fixes the model and length itself.
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) throw new Error('Your session has expired. Please sign in again.');
     const res = await fetch('/api/ai', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'claude-haiku-4-5-20251001',
-        max_tokens: 1024,
-        messages: [{ role: 'user', content: prompt }],
-      }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ messages: [{ role: 'user', content: prompt }] }),
     });
 
     if (!res.ok) {

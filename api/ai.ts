@@ -1,18 +1,38 @@
 // Vercel serverless function — proxies AI requests to Anthropic.
 // ANTHROPIC_API_KEY must be set in Vercel environment variables.
 // Run locally with: npm run dev:full (uses vercel dev, not vite)
-module.exports = async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+//
+// Only a signed-in admin may use it (the AI Assistant page is admin-only), and
+// the model and output length are fixed here. It used to need no sign-in,
+// answer any website, and let the caller pick the model and length — an open
+// door to the Anthropic bill.
+const { requireRole } = require('./_lib/auth');
 
-  if (req.method === 'OPTIONS') return res.status(200).end();
+// The model the AI Assistant was built and tested with.
+const MODEL = 'claude-haiku-4-5-20251001';
+const MAX_TOKENS = 1024;
+const MAX_PROMPT_CHARS = 20_000;
+
+// The request may carry one user message of plain text, nothing else.
+function promptFrom(body) {
+  const messages = body?.messages;
+  if (!Array.isArray(messages) || messages.length !== 1) return null;
+  const [message] = messages;
+  if (message?.role !== 'user' || typeof message.content !== 'string') return null;
+  const content = message.content.trim();
+  return content && content.length <= MAX_PROMPT_CHARS ? content : null;
+}
+
+module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return res.status(503).json({ error: 'AI service is not configured. Set ANTHROPIC_API_KEY in Vercel environment variables.' });
   }
+
+  const caller = await requireRole(req, ['admin']);
+  if (caller.error) return res.status(caller.status).json({ error: caller.error });
 
   let body;
   try {
@@ -21,8 +41,9 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid JSON body' });
   }
 
-  if (!body?.model || !Array.isArray(body?.messages) || !body.messages.length) {
-    return res.status(400).json({ error: 'Request must include model and messages[]' });
+  const prompt = promptFrom(body);
+  if (!prompt) {
+    return res.status(400).json({ error: `Send one message of up to ${MAX_PROMPT_CHARS.toLocaleString()} characters.` });
   }
 
   try {
@@ -34,21 +55,22 @@ module.exports = async function handler(req, res) {
         'anthropic-version': '2023-06-01',
       },
       body: JSON.stringify({
-        model:      body.model,
-        max_tokens: body.max_tokens || 1024,
-        messages:   body.messages,
+        model:      MODEL,
+        max_tokens: MAX_TOKENS,
+        messages:   [{ role: 'user', content: prompt }],
       }),
     });
 
     const data = await upstream.json();
 
     if (!upstream.ok) {
-      const msg = data?.error?.message || data?.error || `Anthropic API error ${upstream.status}`;
-      return res.status(upstream.status).json({ error: msg });
+      return res.status(502).json({ error: 'The AI service could not answer right now. Please try again.' });
     }
 
-    return res.status(200).json(data);
-  } catch (e) {
-    return res.status(500).json({ error: `Upstream error: ${e.message}` });
+    return res.status(200).json({ content: data.content });
+  } catch {
+    return res.status(502).json({ error: 'The AI service could not be reached. Please try again.' });
   }
 };
+
+module.exports.promptFrom = promptFrom;
