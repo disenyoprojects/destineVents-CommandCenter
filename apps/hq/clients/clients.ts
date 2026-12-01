@@ -10,6 +10,10 @@ import type { Client } from '@shared/types.ts';
 import { clientTableHTML, clientFormHTML, clientDetailHTML } from './clients.templates.ts';
 import { fetchMeetingsByClient, clientMeetingTimelineHTML, getCrmStageLabel } from '@hq/meetings/meetings.ts';
 import { fetchMeetings } from '@hq/meetings/meetingService.ts';
+import { openEmailCompose, canUseGoogle } from '@hq/google/google.ts';
+import { escapeHtml } from '@shared/utils/helpers.ts';
+import { fetchEmailHistory } from '@hq/google/googleService.ts';
+import { emailHistoryHTML } from '@hq/google/templates.ts';
 
 const gEl  = (id: string) => document.getElementById(id)!;
 const gVal = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
@@ -151,10 +155,10 @@ export async function openClientDetail(id: number) {
   const c = _clients.find(x => x.id === id);
   if (!c) return;
   openModal(c.name, '<div style="padding:16px;text-align:center;color:var(--ink-3);font-size:12px">Loading…</div>', closeModal, 'Close');
-  let proposals, projects, invoices, meetings;
+  let proposals, projects, invoices, meetings, emails;
   try {
-    [proposals, projects, invoices, meetings] = await Promise.all([
-      fetchProposals(), fetchProjects(), fetchInvoices(), fetchMeetingsByClient(id),
+    [proposals, projects, invoices, meetings, emails] = await Promise.all([
+      fetchProposals(), fetchProjects(), fetchInvoices(), fetchMeetingsByClient(id), fetchEmailHistory({ clientId: id }),
     ]);
   } catch {
     gEl('modal-body').innerHTML = '<div style="padding:16px;color:var(--red);font-size:12px">Failed to load client data. Please try again.</div>';
@@ -165,5 +169,29 @@ export async function openClientDetail(id: number) {
     <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--ink-5)">
       <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);margin-bottom:10px">Meeting Pipeline</div>
       ${meetingsHTML}
+    </div>
+    <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--ink-5)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)">Emails sent from HQ</div>
+        ${canUseGoogle() ? `<button class="btn btn-ghost btn-sm" onclick="emailClient(${c.id})">Email ${escapeHtml(c.contact || c.name)}</button>` : ''}
+      </div>
+      ${emailHistoryHTML(emails ?? [])}
     </div>`;
+}
+
+// Opens the compose → review → send flow for this client. Gmail must be
+// connected; the email is only sent after the review screen.
+export async function emailClient(id: number) {
+  const c = _clients.find(x => x.id === id);
+  if (!c) return;
+  const openQuote = _proposals.find(p => p.client === c.name && p.status === 'Sent' && !p.archived_at);
+  await openEmailCompose({
+    to: c.email ?? '',
+    about: `Client: ${c.name}`,
+    template: openQuote ? 'sales_followup' : 'blank',
+    context: { contactName: c.contact, quotationNumber: openQuote?.quo_number, quotationName: openQuote?.name },
+    clientId: c.id,
+    proposalId: openQuote?.id ?? null,
+    onSent: () => { void openClientDetail(id); },
+  });
 }

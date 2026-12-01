@@ -564,6 +564,11 @@ export interface Meeting {
   outcome?: string | null;
   follow_up_actions?: string | null;
   next_steps?: string | null;
+  // Migration 026 — Google Calendar sync, written by api/google/calendar-sync.
+  wants_meet_link?: boolean;
+  sync_status?: 'not_synced' | 'pending' | 'synced' | 'error';
+  sync_error?: string | null;
+  synced_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -575,4 +580,22 @@ export interface MeetingParticipant {
   email: string | null;
   internal: boolean;
   user_id?: string | null;
+}
+
+// Migration 026. One email Gmail confirmed as sent from HQ; written by the
+// server (api/google/gmail-send.ts), read-only here.
+export interface EmailActivity {
+  id: number;
+  client_id: number | null;
+  proposal_id: number | null;
+  meeting_id: number | null;
+  to_addresses: string;
+  cc_addresses: string | null;
+  subject: string;
+  body: string;
+  template: string | null;
+  sent_by: string | null;
+  sent_by_name: string | null;
+  sent_at: string;
+  gmail_message_id: string | null;
 }

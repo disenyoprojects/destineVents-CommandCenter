@@ -19,7 +19,7 @@ import {
 import { toast, closeModal, saveModal, toggleHqNav } from './ui.ts';
 import {
   loadClients, openAddClient, openEditClient, handleDeleteClient,
-  openClientDetail, setClientStageFilter,
+  openClientDetail, setClientStageFilter, emailClient,
 } from '../clients/clients.ts';
 import {
   loadProposals, openAddProposal, openEditProposal, handleDeleteProposal,
@@ -90,7 +90,11 @@ import {
   loadMeetings, showMeetingTab, setMeetingFilter, clearMeetingFilters,
   openAddMeeting, openEditMeeting, saveMeeting, handleDeleteMeeting,
   markMeetingCompleted, markMeetingNoShow, cancelMeeting, openRescheduleMeeting, onMeetingTimezoneChange,
+  retryMeetingSync, emailMeetingParticipants,
 } from '../meetings/meetings.ts';
+import {
+  connectGoogle, disconnectGoogleAccount, applyEmailTemplate, backToEmailEdit, handleGoogleReturn,
+} from '../google/google.ts';
 import {
   openAddPayroll, openEditPayroll, handleDeletePayroll,
   recalcPayroll, autoFillDeductions, markPayrollPaid,
@@ -141,6 +145,7 @@ async function init() {
     }
     const name = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '';
     enterApp(session.user.email, name, role);
+    handleGoogleReturn();
   } else {
     (gEl('login-screen') as HTMLElement).style.display = 'flex';
   }
@@ -498,7 +503,7 @@ declare global {
     toggleHqNav: typeof toggleHqNav; filterTable: typeof filterTable;
     closeModal: typeof closeModal; saveModal: typeof saveModal; toast: typeof toast;
     openAddClient: typeof openAddClient; openEditClient: typeof openEditClient;
-    handleDeleteClient: typeof handleDeleteClient; openClientDetail: typeof openClientDetail;
+    handleDeleteClient: typeof handleDeleteClient; openClientDetail: typeof openClientDetail; emailClient: typeof emailClient;
     setClientStageFilter: typeof setClientStageFilter;
     openAddProposal: typeof openAddProposal; openEditProposal: typeof openEditProposal;
     handleDeleteProposal: typeof handleDeleteProposal;
@@ -606,6 +611,9 @@ declare global {
     markMeetingCompleted: typeof markMeetingCompleted; markMeetingNoShow: typeof markMeetingNoShow;
     openRescheduleMeeting: typeof openRescheduleMeeting; onMeetingTimezoneChange: typeof onMeetingTimezoneChange;
     cancelMeeting: typeof cancelMeeting;
+    retryMeetingSync: typeof retryMeetingSync; emailMeetingParticipants: typeof emailMeetingParticipants;
+    connectGoogle: typeof connectGoogle; disconnectGoogleAccount: typeof disconnectGoogleAccount;
+    applyEmailTemplate: typeof applyEmailTemplate; backToEmailEdit: typeof backToEmailEdit;
   }
 }
 
@@ -613,7 +621,7 @@ Object.assign(window, {
   showPage, handleSignIn, handleSignOut, toggleHqNav, filterTable,
   closeModal, saveModal, toast,
   // Clients
-  openAddClient, openEditClient, handleDeleteClient, openClientDetail, setClientStageFilter,
+  openAddClient, openEditClient, handleDeleteClient, openClientDetail, setClientStageFilter, emailClient,
   // Proposals
   openAddProposal, openEditProposal, handleDeleteProposal,
   printQuotation, addQuoRow, recalcQuo, sendQuotationEmail, markQuotationSent,
@@ -691,6 +699,9 @@ Object.assign(window, {
   loadMeetings, showMeetingTab, setMeetingFilter, clearMeetingFilters,
   openAddMeeting, openEditMeeting, saveMeeting, handleDeleteMeeting,
   markMeetingCompleted, markMeetingNoShow, cancelMeeting, openRescheduleMeeting, onMeetingTimezoneChange,
+  retryMeetingSync, emailMeetingParticipants,
+  // Google
+  connectGoogle, disconnectGoogleAccount, applyEmailTemplate, backToEmailEdit,
 });
 
 export { showPage };

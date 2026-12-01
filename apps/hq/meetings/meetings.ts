@@ -21,6 +21,10 @@ import {
   isValidTimezone, parseExternalParticipants, upcomingMeetings, utcToZonedWallTime, zonedWallTimeToUtc,
 } from './meetingCalc.ts';
 
+import {
+  loadGoogleStatus, syncMeeting, canUseGoogle, isCalendarConnected, openEmailCompose,
+} from '@hq/google/google.ts';
+
 export { fetchMeetingsByClient, clientMeetingTimelineHTML, getCrmStageLabel };
 
 // ── Module state ──────────────────────────────────────────────────────────────
@@ -67,6 +71,8 @@ export async function loadMeetings(): Promise<void> {
     if (proposals) setProposals(proposals);
     _hqUsers = (users || []).filter(u => HQ_ROLES.includes(u.role)).sort((a, b) => a.name.localeCompare(b.name));
     _renderActiveMeetingTab();
+    // Not awaited before drawing: Google being slow never holds up the list.
+    loadGoogleStatus().then(_renderActiveMeetingTab);
   } catch (error) {
     console.error('loadMeetings failed:', error);
     toast('Could not load meetings', 'error');
@@ -127,7 +133,7 @@ function _renderUpcoming(): void {
     <div style="overflow-x:auto">
       <table class="ledger-table">${TABLE_HEAD}
         <tbody>${upcoming.length
-          ? meetingTableHTML(upcoming, _clients)
+          ? meetingTableHTML(upcoming, _clients, canUseGoogle())
           : `<tr><td colspan="8"><div class="empty-state" style="padding:32px;text-align:center;color:var(--ink-3)">Nothing scheduled ahead.</div></td></tr>`}</tbody>
       </table>
     </div>`;
@@ -171,7 +177,7 @@ function _renderMeetingList(): void {
   ).join('');
 
   const rows = filtered.length
-    ? meetingTableHTML(filtered, _clients)
+    ? meetingTableHTML(filtered, _clients, canUseGoogle())
     : `<tr><td colspan="8"><div class="empty-state" style="padding:32px;text-align:center;color:var(--ink-3)">No meetings found.</div></td></tr>`;
 
   container.innerHTML = `
@@ -325,6 +331,7 @@ function _readMeetingForm(): Partial<Meeting> | null {
   const clientIdRaw = gVal('mt-client');
   const proposalRaw = gVal('mt-proposal');
   const text = (id: string) => gVal(id).trim() || null;
+  const wantsMeet = (document.getElementById('mt-wants-meet') as HTMLInputElement | null)?.checked ?? false;
 
   return {
     title,
@@ -344,6 +351,9 @@ function _readMeetingForm(): Partial<Meeting> | null {
     owner_name: owner?.name ?? null,
     participants,
     meeting_notes: text('mt-notes'),
+    // Migration 026: sent only when ticked, or when unticking, so saving
+    // still works before the migration is run.
+    ...(wantsMeet || existing?.wants_meet_link ? { wants_meet_link: wantsMeet } : {}),
     outcome: text('mt-outcome'),
     follow_up_actions: text('mt-followups'),
     next_steps: text('mt-next'),
@@ -371,11 +381,13 @@ export async function saveMeeting(): Promise<void> {
         ? `Rescheduled from ${whenText(_reschedulingFrom, meetingTz(payload))} to ${whenText(payload.start_datetime, meetingTz(payload))}`
         : undefined);
       toast(moved ? 'Meeting rescheduled' : 'Meeting updated', 'success');
+      await _syncAfterChange(_editingMeetingId, payload.status ?? null, payload.start_datetime ?? null);
     } else {
       const result = await createMeeting(payload);
       if (!result) { toast('Could not save meeting.' + MIGRATION_HINT, 'error'); return; }
       await logMeeting(result.id, result.title, 'created');
       toast('Meeting saved', 'success');
+      await _syncAfterChange(result.id, result.status, result.start_datetime);
     }
     _reschedulingFrom = null;
     closeModal();
@@ -384,6 +396,48 @@ export async function saveMeeting(): Promise<void> {
     console.error('saveMeeting failed:', error);
     toast('An unexpected error occurred', 'error');
   }
+}
+
+// Keep Google Calendar in step: a cancelled meeting is removed there, any
+// other meeting with a time is created or updated. Not Scheduled ones (no
+// time yet) are left alone. Does nothing unless Calendar is connected.
+async function _syncAfterChange(id: number, status: string | null, start: string | null): Promise<void> {
+  if (status === 'Cancelled') {
+    const m = _meetings.find(x => x.id === id);
+    if (m?.google_event_id || m?.sync_status === 'synced') await syncMeeting(id, 'cancel');
+    return;
+  }
+  if (start) await syncMeeting(id, 'upsert');
+}
+
+export async function retryMeetingSync(id: number): Promise<void> {
+  const m = _meetings.find(x => x.id === id);
+  if (!m) return;
+  await syncMeeting(id, m.status === 'Cancelled' ? 'cancel' : 'upsert', true);
+  await loadMeetings();
+}
+
+export async function emailMeetingParticipants(id: number): Promise<void> {
+  const m = _meetings.find(x => x.id === id);
+  if (!m) return;
+  const external = (m.participants ?? []).filter(p => !p.internal && p.email).map(p => p.email as string);
+  const client = _clients.find(c => c.id === m.client_id);
+  const tz = meetingTz(m);
+  await openEmailCompose({
+    to: external.join(', '),
+    about: `Meeting: ${m.title ?? 'Untitled'}${client ? ` · ${client.name}` : ''}`,
+    template: m.status === 'Completed' ? 'meeting_followup' : 'meeting_confirmation',
+    context: {
+      contactName: m.contact_name,
+      meetingTitle: m.title,
+      meetingWhen: m.start_datetime ? `${whenText(m.start_datetime, tz)} (${tz})` : null,
+      meetingWhere: m.google_meet_link || m.location,
+      nextSteps: m.next_steps,
+    },
+    clientId: m.client_id,
+    proposalId: m.proposal_id ?? null,
+    meetingId: m.id,
+  });
 }
 
 // Switching the timezone keeps the meeting at the same moment: the times in
@@ -406,6 +460,8 @@ export async function handleDeleteMeeting(id: number): Promise<void> {
   if (!confirm('Delete this meeting? This cannot be undone. To keep a record, cancel it instead.')) return;
   try {
     const m = _meetings.find(x => x.id === id);
+    // Take it off Google Calendar first, while the meeting is still there to read.
+    if (m?.google_event_id && isCalendarConnected()) await syncMeeting(id, 'cancel');
     const ok = await deleteMeeting(id);
     if (!ok) { toast('Could not delete meeting', 'error'); return; }
     await logMeeting(id, m?.title ?? null, 'deleted');
@@ -439,6 +495,7 @@ async function _updateStatus(id: number, status: string, successMsg: string): Pr
     if (!ok) { toast('Could not update status', 'error'); return; }
     await logMeeting(id, m?.title ?? null, status === 'Cancelled' ? 'cancelled' : 'updated', `Marked ${status}`);
     toast(successMsg, 'success');
+    await _syncAfterChange(id, status, m?.start_datetime ?? null);
     await loadMeetings();
   } catch (error) {
     console.error('_updateStatus failed:', error);

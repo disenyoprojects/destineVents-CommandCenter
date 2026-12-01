@@ -4,6 +4,7 @@ import { APP_SETTINGS } from '@config/settings.ts';
 import {
   meetingStats, utcToZonedWallTime, formatExternalParticipants, isValidTimezone,
 } from '../meetingCalc.ts';
+import { syncStatusHTML } from '@hq/google/templates.ts';
 
 // Stage is the CRM pipeline step (it drives the client's stage label on the
 // Clients page); type is what kind of meeting it is (§13.3). Types and
@@ -72,10 +73,13 @@ function meetLinkHTML(m: Meeting): string {
     style="color:var(--blue);font-size:11px">Join Meet</a>`;
 }
 
-function actionButtons(m: Meeting): string {
+function actionButtons(m: Meeting, google: boolean): string {
   const editBtn = `<button role="menuitem" onclick="openEditMeeting(${m.id})">Edit</button>`;
   const delBtn  = `<button role="menuitem" style="color:var(--red)" onclick="handleDeleteMeeting(${m.id})">Delete</button>`;
   const logBtn  = `<button role="menuitem" onclick="openDocActivityLog('meeting',${m.id},${jsArg(m.title ?? 'Meeting')})">Activity Log</button>`;
+  const googleBtns = google ? `
+      ${m.start_datetime ? `<button role="menuitem" onclick="retryMeetingSync(${m.id})">${m.sync_status === 'error' ? 'Retry Google sync' : 'Sync to Google Calendar'}</button>` : ''}
+      <button role="menuitem" onclick="emailMeetingParticipants(${m.id})">Email participants</button>` : '';
 
   let statusActions = '';
   if (m.status === 'Not Scheduled') {
@@ -96,6 +100,7 @@ function actionButtons(m: Meeting): string {
       <div class="action-menu-dropdown" role="menu">
         ${statusActions}
         ${editBtn}
+        ${googleBtns}
         ${logBtn}
         ${delBtn}
       </div>
@@ -104,7 +109,7 @@ function actionButtons(m: Meeting): string {
 
 // ── Table row ─────────────────────────────────────────────────────────────────
 
-export function meetingTableHTML(meetings: Meeting[], clients: Client[]): string {
+export function meetingTableHTML(meetings: Meeting[], clients: Client[], google = false): string {
   return meetings.map(m => {
     const cls = MEETING_STATUS_CLASS[m.status] ?? 'pending';
     const stageCls = m.stage === 'Kickoff' ? 'completed' : m.stage === 'Strategy & Proposal' ? 'sent' : 'pending';
@@ -114,10 +119,10 @@ export function meetingTableHTML(meetings: Meeting[], clients: Client[]): string
       <td style="font-size:11px">${escapeHtml(m.meeting_type ?? '—')}<div><span class="badge badge-${stageCls}" style="font-size:9px">${escapeHtml(m.stage)}</span></div></td>
       <td><span class="badge badge-${cls}">${escapeHtml(m.status)}</span></td>
       <td>${escapeHtml(m.title ?? '—')}${m.owner_name ? `<div style="font-size:10px;color:var(--ink-3)">Owner: ${escapeHtml(m.owner_name)}</div>` : ''}</td>
-      <td style="white-space:nowrap">${fmtDatetime(m.start_datetime, meetingTz(m))}</td>
+      <td style="white-space:nowrap">${fmtDatetime(m.start_datetime, meetingTz(m))}${syncStatusHTML(m)}</td>
       <td style="white-space:nowrap">${calcDuration(m.start_datetime, m.end_datetime)}</td>
       <td>${meetLinkHTML(m)}${m.location ? `<div style="font-size:10px;color:var(--ink-3)">${escapeHtml(m.location)}</div>` : ''}</td>
-      <td>${actionButtons(m)}</td>
+      <td>${actionButtons(m, google)}</td>
     </tr>`;
   }).join('');
 }
@@ -216,6 +221,9 @@ export function meetingFormHTML(m: Partial<Meeting> = {}, opts: MeetingFormOptio
     <div class="form-group">
       <div class="form-label">Google Meet Link</div>
       <input class="form-input" id="mt-meet" type="url" placeholder="https://meet.google.com/…" value="${escapeHtml(m.google_meet_link ?? '')}"/>
+      <label style="display:flex;gap:6px;align-items:center;font-size:11px;color:var(--ink-2);margin-top:6px">
+        <input type="checkbox" id="mt-wants-meet"${m.wants_meet_link ? ' checked' : ''}/> Create a Meet link on Google Calendar
+      </label>
     </div>
     <div class="form-group">
       <div class="form-label">Recording Link</div>

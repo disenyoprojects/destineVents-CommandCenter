@@ -25,6 +25,30 @@
     "api/admin/delete-user.ts": {
       "memory": 256,
       "maxDuration": 15
+    },
+    "api/google/connect.ts": {
+      "memory": 256,
+      "maxDuration": 15
+    },
+    "api/google/callback.ts": {
+      "memory": 256,
+      "maxDuration": 15
+    },
+    "api/google/status.ts": {
+      "memory": 256,
+      "maxDuration": 10
+    },
+    "api/google/disconnect.ts": {
+      "memory": 256,
+      "maxDuration": 15
+    },
+    "api/google/calendar-sync.ts": {
+      "memory": 256,
+      "maxDuration": 20
+    },
+    "api/google/gmail-send.ts": {
+      "memory": 256,
+      "maxDuration": 20
     }
   },
   "redirects": [
