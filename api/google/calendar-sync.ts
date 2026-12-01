@@ -10,7 +10,11 @@ const { config, accessToken, eventIdFor, eventBody, cors } = require('../_lib/go
 
 // Meetings are admin-only in the database today (migration 024).
 const MEETING_ROLES = ['admin'];
-const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+// Which calendar meetings go on: the connected account's own ('primary') or
+// a shared one, by its calendar id (the founder decides — Google checklist,
+// decision 1). Set GOOGLE_CALENDAR_ID in Vercel; read per request.
+const api = () =>
+  `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || 'primary')}/events`;
 
 // Why this meeting can't be sent to Google, or null.
 function calendarProblem(meeting, action) {
@@ -41,16 +45,16 @@ async function upsertEvent(meeting, token) {
   const id = eventIdFor(meeting.id);
   const body = eventBody(meeting, crypto.randomUUID());
   const query = '?conferenceDataVersion=1&sendUpdates=all';
-  let r = await google('PATCH', `${API}/${id}${query}`, token, { ...body, status: 'confirmed' });
+  let r = await google('PATCH', `${api()}/${id}${query}`, token, { ...body, status: 'confirmed' });
   if (r.status === 404) {
-    r = await google('POST', `${API}${query}`, token, body);
-    if (r.status === 409) r = await google('PATCH', `${API}/${id}${query}`, token, { ...body, status: 'confirmed' });
+    r = await google('POST', `${api()}${query}`, token, body);
+    if (r.status === 409) r = await google('PATCH', `${api()}/${id}${query}`, token, { ...body, status: 'confirmed' });
   }
   return r;
 }
 
 async function cancelEvent(meeting, token) {
-  const r = await google('DELETE', `${API}/${eventIdFor(meeting.id)}?sendUpdates=all`, token);
+  const r = await google('DELETE', `${api()}/${eventIdFor(meeting.id)}?sendUpdates=all`, token);
   // Already gone counts as done.
   return [404, 410].includes(r.status) ? { ok: true, status: r.status, json: {} } : r;
 }

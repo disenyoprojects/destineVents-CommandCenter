@@ -7,7 +7,8 @@
 // refused or revoked on its own.
 //
 // Env: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_TOKEN_KEY (32 random
-// bytes, base64), plus the Supabase variables auth.js already needs.
+// bytes, base64), optional GOOGLE_CALENDAR_ID (default: the connected
+// account's own calendar), plus the Supabase variables auth.js already needs.
 // Plain JS like auth.js, so endpoints and vitest can both require it.
 const crypto = require('crypto');
 
