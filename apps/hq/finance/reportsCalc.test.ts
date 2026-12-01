@@ -40,8 +40,9 @@ describe('reportsCalc — monthlySummary', () => {
     expect(s.revenue).toBe(12000);
     expect(s.expenses).toBe(4500);
     expect(s.netProfit).toBe(7500);
-    // Gross = revenue - cost of services (Payroll is a cost of service)
-    expect(s.grossProfit).toBe(12000 - 3000);
+    // Gross = revenue - direct costs. Payroll not tagged to a project is an
+    // operating expense (plCategories.ts), so nothing here is a direct cost.
+    expect(s.grossProfit).toBe(12000);
   });
 
   it('includes internal entries in total cash flow but not in revenue', () => {
@@ -100,20 +101,28 @@ describe('reportsCalc — period filtering', () => {
 });
 
 describe('reportsCalc — profitAndLoss', () => {
-  it('splits cost of services from operating expenses', () => {
+  it('splits direct project costs from operating expenses', () => {
     const entries = [
       entry({ category: 'Client Payment', cash_in: 20000 }),
-      entry({ category: 'Payroll', cash_out: 5000 }),      // cost of services
-      entry({ category: 'Operations', cash_out: 2000 }),   // cost of services
-      entry({ category: 'Marketing', cash_out: 1000 }),    // operating
-      entry({ category: 'Software', cash_out: 500 }),      // operating
+      entry({ category: 'Payroll', cash_out: 5000 }),                   // operating (no project)
+      entry({ category: 'Operations', cash_out: 2000 }),                // direct (delivery category)
+      entry({ category: 'Marketing', cash_out: 1000 }),                 // operating
+      entry({ category: 'Software', cash_out: 500, project_id: 4 }),    // direct (tagged to a project)
     ];
     const pl = profitAndLoss(entries, ALL_PERIODS);
     expect(pl.totalRevenue).toBe(20000);
-    expect(pl.totalCostOfServices).toBe(7000);
-    expect(pl.grossIncome).toBe(13000);
-    expect(pl.totalOperatingExpenses).toBe(1500);
+    expect(pl.totalCostOfServices).toBe(2500);
+    expect(pl.grossIncome).toBe(17500);
+    expect(pl.totalOperatingExpenses).toBe(6000);
     expect(pl.netProfit).toBe(11500);
+  });
+
+  it('never counts owner investment as revenue', () => {
+    const pl = profitAndLoss([
+      entry({ category: 'Client Payment', cash_in: 20000 }),
+      entry({ category: 'Investment', cash_in: 100000 }),
+    ], ALL_PERIODS);
+    expect(pl.totalRevenue).toBe(20000);
   });
 });
 

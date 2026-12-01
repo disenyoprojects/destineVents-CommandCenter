@@ -2,14 +2,15 @@
 // Projections tabs. No Supabase, no window — unit-tested in ledgerCalc.test.ts.
 // Running balances are COMPUTED here (never stored), consistent with how the
 // rest of Finance derives figures on the fly.
+import { EXCLUDED_CATEGORIES } from './plCategories.ts';
 import type {
   FinancialAccount, CashLedgerEntry, FounderCapitalEntry, AccountType,
 } from '@shared/types.ts';
 
 // Categories that move cash but are not operating revenue/expense.
-export const INTERNAL_CATEGORIES = [
-  'Founder Capital', 'Founder Withdrawal', 'Transfer', 'Adjustment',
-];
+// Owner money and movements between our own accounts — never revenue or
+// expense (plCategories.ts EXCLUDED_CATEGORIES, which adds Investment).
+export const INTERNAL_CATEGORIES: readonly string[] = EXCLUDED_CATEGORIES;
 
 function isInternal(category: string | null | undefined): boolean {
   return INTERNAL_CATEGORIES.includes(category ?? '');

@@ -1,3 +1,4 @@
+import { INCOME_CATEGORY_OPTIONS, EXPENSE_CATEGORY_OPTIONS, EXCLUDED_CATEGORIES } from '../plCategories.ts';
 import type { FinancialAccount, CashLedgerEntry, Project } from '@shared/types.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
@@ -16,10 +17,12 @@ export const ACCOUNT_TYPES: ReadonlyArray<{ value: FinancialAccount['type']; lab
 // finance spreadsheet so the books stay recognisable to whoever kept them.
 // Team Fee deliberately sits in both directions — a fee earned goes in Cash In,
 // a fee paid to the team goes in Cash Out, exactly as the spreadsheet had it.
+// From the one category list (plCategories.ts). Investment sits with the
+// owner/internal movements: money put in by the owner is not income.
 export const LEDGER_CATEGORIES = {
-  Income:   ['Client Payment', 'Team Fee', 'Affiliate Sales', 'Sales', 'Grant', 'Donation', 'Investment', 'Other Income'],
-  Expense:  ['Team Expenses', 'Team Fee', 'Affiliate Fee', 'Founder Expenses', 'Payroll', 'Marketing', 'Software', 'Utilities', 'Office', 'Travel', 'Equipment', 'Operations', 'Taxes', 'Miscellaneous'],
-  Internal: ['Founder Capital', 'Founder Withdrawal', 'Transfer', 'Adjustment'],
+  Income:   INCOME_CATEGORY_OPTIONS,
+  Expense:  EXPENSE_CATEGORY_OPTIONS,
+  Internal: EXCLUDED_CATEGORIES,
 } as const;
 
 export const PAYMENT_METHODS = ['Cash', 'Bank Transfer', 'GCash', 'Maya', 'Check', 'Card', 'Other'];

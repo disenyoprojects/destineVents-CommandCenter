@@ -1,4 +1,5 @@
 import { statusOptions } from '@shared/documents/docTransitions.ts';
+import { EXPENSE_CATEGORY_OPTIONS } from '../plCategories.ts';
 import type { Bill, Project } from '@shared/types.ts';
 import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
@@ -20,7 +21,8 @@ export function displayDate(val: string | null | undefined): string {
   return escapeHtml(String(val));
 }
 
-export const AP_CATEGORIES = ['Office','Software','Marketing','Travel','Events','Utilities','Taxes','Payroll','Freelancers','Suppliers','Miscellaneous'];
+// The one expense list (plCategories.ts), shared with the Cash Ledger and budgets.
+export const AP_CATEGORIES = EXPENSE_CATEGORY_OPTIONS;
 export const AP_STATUSES   = ['Pending','For Approval','Approved','Rejected','Paid','Cancelled'];
 export const AP_STATUS_CLASS: Record<string, string> = {
   'Pending':      'pending',
@@ -105,7 +107,10 @@ export function billFormHTML(
   ewtRates: string[],
   receiptsHTML = '',
 ): string {
-  const catOpts  = AP_CATEGORIES.map(c => `<option${c === b.category ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
+  // An older expense may carry a category no longer offered; keep it so saving
+  // doesn't quietly change it.
+  const cats     = b.category && !AP_CATEGORIES.includes(b.category) ? [b.category, ...AP_CATEGORIES] : AP_CATEGORIES;
+  const catOpts  = cats.map(c => `<option${c === b.category ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('');
   const ewtOpts  = ewtRates.map(e => `<option${e === (b.ewt ?? '0%') ? ' selected' : ''}>${e}</option>`).join('');
   const projOpts = `<option value="">— No project —</option>` +
     projects.map(p => `<option value="${p.id}"${b.project_id === p.id ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('');

@@ -216,8 +216,10 @@ describe('finance flow — the ledger drives the dashboard and reports', () => {
     await runTheFlow();
     const pl = profitAndLoss(_rows, ALL_PERIODS);
     expect(pl.totalRevenue).toBe(25000);
-    expect(pl.totalCostOfServices).toBe(9000);       // payroll
-    expect(pl.totalOperatingExpenses).toBe(4000);    // marketing
+    // The marketing expense is tagged to project 10, so it is a direct cost of
+    // that project; payroll with no project is an operating expense.
+    expect(pl.totalCostOfServices).toBe(4000);
+    expect(pl.totalOperatingExpenses).toBe(9000);
     expect(pl.netProfit).toBe(12000);
   });
 

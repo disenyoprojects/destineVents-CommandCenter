@@ -7,36 +7,24 @@ import type {
   FinancialAccount, CashLedgerEntry, FounderCapitalEntry, Project, Budget,
 } from '@shared/types.ts';
 import { INTERNAL_CATEGORIES, cashPosition } from './ledgerCalc.ts';
+import { EXPENSE_CATEGORY_OPTIONS, INCOME_CATEGORY_OPTIONS, plSection } from './plCategories.ts';
 
-// Cash-basis P&L split. "Cost of services" are the direct costs of delivering
-// client work; everything else non-internal that leaves cash is an operating
-// expense. Gross Income = Revenue - Cost of Services; Net Profit = Gross Income
-// - Operating Expenses = Revenue - all expenses.
-export const COST_OF_SERVICES_CATEGORIES: ReadonlyArray<string> = [
-  'Payroll', 'Operations', 'Equipment', 'Team Fee', 'Team Expenses', 'Affiliate Fee',
-];
-
-export const INCOME_CATEGORIES: ReadonlyArray<string> = [
-  'Client Payment', 'Team Fee', 'Affiliate Sales',
-  'Sales', 'Grant', 'Donation', 'Investment', 'Other Income',
-];
-
-// 'Team Fee' appears in both lists on purpose: the same category is used for a
-// fee earned (Cash In) and a fee paid to the team (Cash Out). isExpenseOnly
-// below is what keeps a dual-direction category counting as revenue when the
-// money came in.
-export const EXPENSE_CATEGORIES: ReadonlyArray<string> = [
-  'Team Expenses', 'Team Fee', 'Affiliate Fee', 'Founder Expenses',
-  'Payroll', 'Marketing', 'Software', 'Utilities', 'Office', 'Travel',
-  'Equipment', 'Operations', 'Taxes', 'Miscellaneous',
-];
+// Categories come from the one list in plCategories.ts. 'Team Fee' is in both
+// on purpose: a fee earned (Cash In) and a fee paid to the team (Cash Out).
+// isExpenseOnly below keeps a dual-direction category counting as revenue when
+// the money came in.
+export const INCOME_CATEGORIES: ReadonlyArray<string> = INCOME_CATEGORY_OPTIONS;
+export const EXPENSE_CATEGORIES: ReadonlyArray<string> = EXPENSE_CATEGORY_OPTIONS;
 
 function isInternal(category: string | null | undefined): boolean {
   return INTERNAL_CATEGORIES.includes(category ?? '');
 }
 
-function isCostOfServices(category: string | null | undefined): boolean {
-  return COST_OF_SERVICES_CATEGORIES.includes(category ?? '');
+// A direct cost of delivering client work (plSection): a delivery category, or
+// any cost tagged to a project. Everything else non-internal leaving cash is an
+// operating expense.
+function isDirectCost(e: CashLedgerEntry): boolean {
+  return plSection(e.category, 'out', e.project_id ?? null) === 'direct';
 }
 
 // ── Period filtering ───────────────────────────────────────────────────────────
@@ -135,7 +123,7 @@ export function monthlySummary(
   const revenue = operating.reduce((s, e) => s + (e.cash_in || 0), 0);
   const expenses = operating.reduce((s, e) => s + (e.cash_out || 0), 0);
   const costOfServices = operating
-    .filter(e => isCostOfServices(e.category))
+    .filter(isDirectCost)
     .reduce((s, e) => s + (e.cash_out || 0), 0);
   const grossProfit = revenue - costOfServices;
   const netProfit = revenue - expenses;
@@ -189,9 +177,10 @@ export function profitAndLoss(entries: CashLedgerEntry[], f: PeriodFilter): Prof
   const revenue = revenueByCategory(rows);
   const totalRevenue = revenue.reduce((s, r) => s + r.amount, 0);
 
-  const allExpenses = expenseByCategory(rows);
-  const costOfServices = allExpenses.filter(c => isCostOfServices(c.category));
-  const operatingExpenses = allExpenses.filter(c => !isCostOfServices(c.category));
+  // Split the rows before rolling up, so a cost tagged to a project counts as
+  // a direct cost even when its category is normally an operating one.
+  const costOfServices = expenseByCategory(rows.filter(isDirectCost));
+  const operatingExpenses = expenseByCategory(rows.filter(e => !isDirectCost(e)));
   const totalCostOfServices = costOfServices.reduce((s, c) => s + c.amount, 0);
   const totalOperatingExpenses = operatingExpenses.reduce((s, c) => s + c.amount, 0);
   const grossIncome = totalRevenue - totalCostOfServices;
