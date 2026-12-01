@@ -8,8 +8,9 @@
 import type { Invoice } from '@shared/types.ts';
 import { localISODate } from '@shared/utils/dateUtils.ts';
 
-// Statuses that mean the invoice is settled or void — no longer money owed.
-export const AR_CLOSED_STATUSES: ReadonlyArray<string> = ['Paid', 'Cancelled'];
+// Statuses that mean the invoice is not money owed: settled, void, or a draft
+// that was never sent to the client.
+export const AR_CLOSED_STATUSES: ReadonlyArray<string> = ['Paid', 'Cancelled', 'Draft'];
 
 // Archived invoices are hidden from every table, so they must not count towards
 // any figure either. This is the single gate every AR total goes through.

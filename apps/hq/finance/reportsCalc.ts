@@ -52,6 +52,14 @@ function inPeriod(entry: CashLedgerEntry, f: PeriodFilter): boolean {
   return true;
 }
 
+// Last day of the period (YYYY-MM-DD), or null for "all years".
+export function periodEnd(f: PeriodFilter): string | null {
+  if (f.year == null) return null;
+  if (f.month == null) return `${f.year}-12-31`;
+  const last = new Date(Date.UTC(f.year, f.month, 0)).getUTCDate();
+  return `${f.year}-${String(f.month).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+}
+
 export function filterEntries(entries: CashLedgerEntry[], f: PeriodFilter): CashLedgerEntry[] {
   return entries.filter(e => inPeriod(e, f));
 }
@@ -221,11 +229,16 @@ export function cashFlowStatement(
   const financingIn = financing.reduce((s, e) => s + (e.cash_in || 0), 0);
   const financingOut = financing.reduce((s, e) => s + (e.cash_out || 0), 0);
 
+  // Cash at the end of the period asked for — not today's cash, which is what
+  // this used to show for every period.
+  const end = periodEnd(f);
+  const upToEnd = end ? entries.filter(e => (e.txn_date ?? '').slice(0, 10) <= end) : entries;
+
   return {
     operatingIn, operatingOut, operatingNet: operatingIn - operatingOut,
     financingIn, financingOut, financingNet: financingIn - financingOut,
     netChange: (operatingIn + financingIn) - (operatingOut + financingOut),
-    endingCash: cashPosition(entries, accounts).total,
+    endingCash: cashPosition(upToEnd, accounts).total,
   };
 }
 

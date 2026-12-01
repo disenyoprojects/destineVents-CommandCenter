@@ -435,15 +435,16 @@ function renderDashboard() {
         </div>`).join('')
     : '<div style="font-size:11px;color:var(--ink-3);padding:8px 0">No activity yet — add clients and projects to get started</div>';
 
-  // ── Revenue chart (paid invoices, last 6 months) ──
+  // ── Revenue chart (money received, last 6 months) ──
   const now = new Date();
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
     return { label: d.toLocaleString('en-US', { month: 'short' }), key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` };
   });
   const revByMonth: Record<string, number> = {};
-  _invoices.filter(i => i.status === 'Paid').forEach(i => {
-    const k = (i.date || '').slice(0, 7);
+  // By the date the money arrived, not the invoice's issue date.
+  _invoices.filter(i => i.status === 'Paid' && !i.archived_at).forEach(i => {
+    const k = (i.payment_date || i.date || '').slice(0, 7);
     if (k) revByMonth[k] = (revByMonth[k] || 0) + (i.amount || 0);
   });
   const maxRev = Math.max(1, ...months.map(m => revByMonth[m.key] || 0));
@@ -451,16 +452,25 @@ function renderDashboard() {
     const h = Math.max(3, Math.round(((revByMonth[m.key] || 0) / maxRev) * 100));
     return `<div class="bar"><div class="bar-fill" style="height:${h}%"></div></div>`;
   }).join('');
-  el('dash-chart-label').textContent = `${months[0].label} — ${months[5].label} ${now.getFullYear()}`;
+  const firstYear = months[0].key.slice(0, 4);
+  const lastYear  = months[5].key.slice(0, 4);
+  el('dash-chart-label').textContent = firstYear === lastYear
+    ? `${months[0].label} — ${months[5].label} ${lastYear}`
+    : `${months[0].label} ${firstYear} — ${months[5].label} ${lastYear}`;
 
-  // ── Follow-ups due (proposals with upcoming follow-up date) ──
+  // ── Follow-ups due (open quotations) ──
+  // Overdue ones first and in red: they used to vanish the day after their
+  // date, which is exactly when they most needed doing.
   const today = todayISO();
   const followups = _proposals
-    .filter(p => p.followup && p.followup >= today && p.status !== 'Won' && p.status !== 'Lost')
+    .filter(p => p.followup && !['Won', 'Lost', 'Expired'].includes(p.status))
     .sort((a, b) => (a.followup ?? '').localeCompare(b.followup ?? ''))
-    .slice(0, 4);
+    .slice(0, 5);
   el('dash-followups').innerHTML = followups.length
-    ? followups.map(p => `<div>${escapeHtml(p.followup)} — <strong>${escapeHtml(p.client || p.name)}</strong></div>`).join('')
+    ? followups.map(p => {
+        const late = (p.followup ?? '') < today;
+        return `<div${late ? ' style="color:var(--red)"' : ''}>${escapeHtml(p.followup)}${late ? ' (overdue)' : ''} — <strong>${escapeHtml(p.client || p.name)}</strong></div>`;
+      }).join('')
     : '<div style="color:var(--ink-3)">No follow-ups due soon</div>';
 
   // ── Quick stats ──

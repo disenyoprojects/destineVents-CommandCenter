@@ -32,6 +32,10 @@ describe('isOutstandingInvoice', () => {
     expect(isOutstandingInvoice(inv({ status: 'Paid' }))).toBe(false);
   });
 
+  it('excludes a draft that was never sent to the client', () => {
+    expect(isOutstandingInvoice(inv({ status: 'Draft' }))).toBe(false);
+  });
+
   it('excludes a cancelled invoice', () => {
     expect(isOutstandingInvoice(inv({ status: 'Cancelled' }))).toBe(false);
   });

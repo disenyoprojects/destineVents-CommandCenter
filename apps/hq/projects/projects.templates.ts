@@ -1,5 +1,7 @@
-import type { Client, Project, Proposal, Invoice } from '@shared/types.ts';
+import type { Client, Project, Proposal, Invoice, SOB } from '@shared/types.ts';
 import { escapeHtml, statusClass, jsArg } from '@shared/utils/helpers.ts';
+import { localISODate } from '@shared/utils/dateUtils.ts';
+import { projectBilling } from '@hq/finance/businessPL.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { actionMenuHTML } from '@shared/components/actionMenu.ts';
@@ -110,7 +112,7 @@ export function newClientBannerHTML(clientName: string): string {
 
 // ── Project detail template ───────────────────────────────────────────────────
 
-export function projectDetailHTML(p: Project, proposals: Proposal[], invoices: Invoice[]): string {
+export function projectDetailHTML(p: Project, proposals: Proposal[], invoices: Invoice[], sobs: SOB[] = []): string {
   const match  = (n: string | null | undefined) => n?.toLowerCase() === (p.client || '').toLowerCase();
   const pProps = proposals.filter(x => match(x.client));
   // The proposal this project was actually converted from, as opposed to the
@@ -122,8 +124,12 @@ export function projectDetailHTML(p: Project, proposals: Proposal[], invoices: I
   // every one, with no way to tell which job had actually been billed.
   const mineInvs  = invoices.filter(i => i.project_id === p.id);
   const otherInvs = pInvs.filter(i => i.project_id !== p.id);
-  const paid   = pInvs.filter(i => i.status === 'Paid').reduce((s, i) => s + (i.amount || 0), 0);
-  const owed   = pInvs.filter(i => i.status !== 'Paid').reduce((s, i) => s + (i.amount || 0), 0);
+  // This project's own money, worked out like the Collections tab. These used
+  // to add up every invoice for the client by name, so each of a client's
+  // projects showed the client's total.
+  const billing = projectBilling({ sobs, invoices, projects: [p] }, localISODate()).find(r => r.projectId === p.id);
+  const paid   = billing?.collected ?? 0;
+  const owed   = billing?.outstanding ?? 0;
 
   return `
     <div style="margin-bottom:12px">

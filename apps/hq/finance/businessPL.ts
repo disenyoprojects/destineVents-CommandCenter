@@ -17,7 +17,7 @@
 // reportsCalc.ts stays as the second view.
 import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
 import { calendarDay } from './arCalc.ts';
-import { isBilledSOB, isCoveredBySOB } from './collectionsCalc.ts';
+import { collectionFor, isBilledSOB, isCoveredBySOB } from './collectionsCalc.ts';
 import { plSection, type PLSection } from './plCategories.ts';
 
 export interface PLData {
@@ -234,4 +234,45 @@ export function projectGrossProfit(data: PLData, f: Pick<PLFilter, 'from' | 'to'
     })
     .filter(r => r.billed !== 0 || r.directCosts !== 0 || r.collected !== 0)
     .sort((a, b) => b.grossProfit - a.grossProfit);
+}
+
+export interface ProjectBilling {
+  projectId: number | null;
+  name: string;
+  billed: number;
+  collected: number;
+  outstanding: number;
+}
+
+// All-time billing per project: what was billed, what has been collected, and
+// what is still owed — owed worked out exactly as the Collections tab does
+// (statement balances, plus invoices issued without a statement). Drafts,
+// cancelled and archived documents count for nothing.
+export function projectBilling(data: Pick<PLData, 'sobs' | 'invoices' | 'projects'>, today: string): ProjectBilling[] {
+  const rows = new Map<number | null, { billed: number; collected: number; outstanding: number }>();
+  const add = (id: number | null, field: 'billed' | 'collected' | 'outstanding', amount: number) => {
+    const cur = rows.get(id) ?? { billed: 0, collected: 0, outstanding: 0 };
+    rows.set(id, { ...cur, [field]: cur[field] + amount });
+  };
+
+  for (const item of billedRevenueItems(data.sobs, data.invoices)) add(item.projectId, 'billed', item.amount);
+  for (const i of data.invoices) {
+    if (i.status === 'Paid' && !i.archived_at) add(i.project_id ?? null, 'collected', Number(i.amount) || 0);
+  }
+  for (const s of data.sobs.filter(isBilledSOB)) {
+    add(s.project_id ?? null, 'outstanding', collectionFor(s, data.invoices, today).outstanding);
+  }
+  for (const i of data.invoices) {
+    if (i.archived_at || ['Draft', 'Cancelled', 'Paid'].includes(i.status) || isCoveredBySOB(i, data.sobs)) continue;
+    add(i.project_id ?? null, 'outstanding', Number(i.amount) || 0);
+  }
+
+  return [...rows.entries()]
+    .map(([projectId, v]) => ({
+      projectId,
+      name: projectId == null ? 'No project' : data.projects.find(p => p.id === projectId)?.name ?? `Project ${projectId}`,
+      ...v,
+    }))
+    .filter(r => r.billed || r.collected || r.outstanding)
+    .sort((a, b) => b.billed - a.billed);
 }

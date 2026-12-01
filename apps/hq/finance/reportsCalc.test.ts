@@ -142,6 +142,15 @@ describe('reportsCalc — cashFlowStatement', () => {
     expect(cf.netChange).toBe(53000);
     expect(cf.endingCash).toBe(53000);
   });
+
+  it('reports cash at the end of the chosen month, not today', () => {
+    const entries = [
+      entry({ txn_date: '2026-03-10', category: 'Client Payment', cash_in: 10000 }),
+      entry({ txn_date: '2026-05-10', category: 'Client Payment', cash_in: 7000 }),
+    ];
+    const cf = cashFlowStatement(entries, [acct({ opening_balance: 0 })], { year: 2026, month: 3, projectId: null });
+    expect(cf.endingCash).toBe(10000);
+  });
 });
 
 describe('reportsCalc — projectProfitability', () => {

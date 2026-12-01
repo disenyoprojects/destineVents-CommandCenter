@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
 import {
-  billedRevenueItems, businessPL, monthlyBusinessPL, projectGrossProfit, type PLData,
+  billedRevenueItems, businessPL, monthlyBusinessPL, projectGrossProfit, projectBilling, type PLData,
 } from './businessPL.ts';
 
 const sob = (over: Partial<SOB>) => ({
@@ -157,6 +157,24 @@ describe('projectGrossProfit — which projects really make money', () => {
     expect(rows).toEqual([
       { projectId: 10, name: 'Website', code: 'PRJ-1', billed: 50000, directCosts: 10000, grossProfit: 40000, marginPct: 80, collected: 30000 },
       { projectId: 11, name: 'Booking app', code: 'PRJ-2', billed: 20000, directCosts: 18000, grossProfit: 2000, marginPct: 10, collected: 0 },
+    ]);
+  });
+});
+
+describe('projectBilling — billed, collected and still owed per project', () => {
+  it('works out what is owed the same way as Collections, ignoring drafts and cancelled invoices', () => {
+    const rows = projectBilling(data({
+      sobs: [sob({ id: 1, project_id: 10, total_amount: 50000 })],
+      invoices: [
+        inv({ id: 5, sob_id: 1, project_id: 10, status: 'Paid', amount: 20000 }),
+        inv({ id: 6, project_id: 11, status: 'Issued', amount: 8000 }),
+        inv({ id: 7, project_id: 11, status: 'Cancelled', amount: 99999 }),
+        inv({ id: 8, project_id: 11, status: 'Draft', amount: 99999 }),
+      ],
+    }), '2026-03-20');
+    expect(rows).toEqual([
+      { projectId: 10, name: 'Website', billed: 50000, collected: 20000, outstanding: 30000 },
+      { projectId: 11, name: 'Booking app', billed: 8000, collected: 0, outstanding: 8000 },
     ]);
   });
 });

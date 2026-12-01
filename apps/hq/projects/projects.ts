@@ -8,6 +8,7 @@ import { fetchClients, createClient, findClientByName } from '@hq/clients/client
 import { fetchProposals, proposalValue, updateProposal } from '@hq/proposals/proposalService.ts';
 import { renderProposals } from '@hq/proposals/proposals.ts';
 import { fetchInvoices } from '@hq/finance/financeService.ts';
+import { fetchSOBs } from '@hq/finance/sobService.ts';
 import { _clients, _proposals, _projects, setClients, setProjects, setProposals } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Invoice, Project } from '@shared/types.ts';
@@ -191,14 +192,14 @@ export async function openProjectDetail(id: number) {
   const p = _projects.find(x => x.id === id);
   if (!p) return;
   openModal(p.name, '<div style="padding:16px;text-align:center;color:var(--ink-3);font-size:12px">Loading…</div>', closeModal, 'Close');
-  let proposals, invoices;
+  let proposals, invoices, sobs;
   try {
-    [proposals, invoices] = await Promise.all([fetchProposals(), fetchInvoices()]);
+    [proposals, invoices, sobs] = await Promise.all([fetchProposals(), fetchInvoices(), fetchSOBs()]);
   } catch {
     gEl('modal-body').innerHTML = '<div style="padding:16px;color:var(--red);font-size:12px">Failed to load project data. Please try again.</div>';
     return;
   }
-  gEl('modal-body').innerHTML = projectDetailHTML(p, proposals, invoices);
+  gEl('modal-body').innerHTML = projectDetailHTML(p, proposals, invoices, sobs);
 }
 
 // ── Convert proposal → project ────────────────────────────────────────────────

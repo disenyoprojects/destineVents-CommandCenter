@@ -22,8 +22,11 @@ import {
   setPayroll, setBirFilings, setSOBs, setPOs,
   setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview,
 } from '@hq/core/state.ts';
-import { cashPosition, founderEquity } from './ledgerCalc.ts';
-import { monthlySummary, expenseByCategory, revenueByCategory } from './reportsCalc.ts';
+import { cashPosition, founderEquity, INTERNAL_CATEGORIES } from './ledgerCalc.ts';
+import { monthlySummary, expenseByCategory, revenueByCategory, filterEntries } from './reportsCalc.ts';
+import { projectBilling, projectGrossProfit } from './businessPL.ts';
+import { calendarDay } from './arCalc.ts';
+import { localISODate } from '@shared/utils/dateUtils.ts';
 import { barChartHTML, chartHeadingHTML, monthlyBarsHTML, cashFlowTrendHTML } from './templates/reports.ts';
 import { renderSOB } from './sob.ts';
 import { renderCollections } from './ar/collections.ts';
@@ -219,35 +222,22 @@ export function showPayablesTab(name: string, el: HTMLElement) {
   el.classList.add('active');
 }
 
-function renderRevenueByProject(invoices: Invoice[], projects: typeof _projects) {
+// Billed, collected and still owed per project, worked out the same way as
+// the Collections tab (projectBilling). It used to add up every invoice,
+// drafts and cancelled ones included, and showed cancelled invoices as owed.
+function renderRevenueByProject() {
   const el = document.getElementById('finance-revenue-by-project');
   if (!el) return;
-  const grouped: Record<string | number, Invoice[]> = {};
-  invoices.forEach(inv => {
-    const key = inv.project_id ?? 'unassigned';
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(inv);
-  });
-  const rows = Object.entries(grouped)
-    .map(([key, invs]) => {
-      const proj = key !== 'unassigned' ? projects.find(p => p.id === +key) : null;
-      const name = proj ? proj.name : 'Unassigned';
-      const total       = invs.reduce((s, i) => s + (i.amount || 0), 0);
-      const collected   = invs.filter(i => i.status === 'Paid').reduce((s, i) => s + (i.amount || 0), 0);
-      const outstanding = total - collected;
-      return { name, total, collected, outstanding, count: invs.length };
-    })
-    .sort((a, b) => b.total - a.total);
-  if (!rows.length) { el.innerHTML = '<div class="empty-state">No invoices yet</div>'; return; }
+  const rows = projectBilling({ sobs: _sobs, invoices: _invoices, projects: _projects }, localISODate());
+  if (!rows.length) { el.innerHTML = '<div class="empty-state">Nothing billed yet</div>'; return; }
   el.innerHTML = `
     <table class="ledger-table" style="margin-top:0">
-      <thead><tr><th>Project</th><th style="text-align:right">Invoices</th><th style="text-align:right">Total</th><th style="text-align:right">Collected</th><th style="text-align:right">Outstanding</th></tr></thead>
+      <thead><tr><th>Project</th><th style="text-align:right">Billed</th><th style="text-align:right">Collected</th><th style="text-align:right">Still Owed</th></tr></thead>
       <tbody>
         ${rows.map(r => `
           <tr>
             <td style="font-weight:500;color:var(--ink)">${escapeHtml(r.name)}</td>
-            <td style="text-align:right;font-size:11px;color:var(--ink-3)">${r.count}</td>
-            <td class="amount-cell">${formatCurrency(r.total)}</td>
+            <td class="amount-cell">${formatCurrency(r.billed)}</td>
             <td class="amount-cell" style="color:var(--green)">${formatCurrency(r.collected)}</td>
             <td class="amount-cell" style="${r.outstanding > 0 ? 'color:var(--red)' : ''}">${formatCurrency(r.outstanding)}</td>
           </tr>`).join('')}
@@ -327,37 +317,33 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
     return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: d.toLocaleString('en-PH', { month: 'short' }) };
   });
 
+  // From the Cash Ledger, like the cards above: money in and out by month,
+  // leaving out founder money, transfers and adjustments. These used to read
+  // paid invoices and bills, so they missed payroll and manual entries and
+  // disagreed with the cards.
   const revByMonth  = Object.fromEntries(months.map(m => [m.key, 0]));
   const expByMonth  = Object.fromEntries(months.map(m => [m.key, 0]));
-  invoices.filter(i => i.status === 'Paid').forEach(i => {
-    const k = (i.payment_date ?? i.date ?? '').slice(0, 7);
-    if (k in revByMonth) revByMonth[k] += i.amount || 0;
-  });
-  bills.filter(b => b.status === 'Paid').forEach(b => {
-    const k = (b.date ?? '').slice(0, 7);
-    if (k in expByMonth) expByMonth[k] += b.amount || 0;
-  });
+  for (const e of _ledger) {
+    if (INTERNAL_CATEGORIES.includes(e.category ?? '')) continue;
+    const k = (calendarDay(e.txn_date) ?? '').slice(0, 7);
+    if (k in revByMonth) revByMonth[k] += e.cash_in || 0;
+    if (k in expByMonth) expByMonth[k] += e.cash_out || 0;
+  }
   const maxAR_AP  = Math.max(summary.arOutstanding, summary.apOutstanding, 1);
 
-  // project profitability
-  const projProfit: { name: string; amount: number }[] = [];
-  const projMap: Record<string | number, number> = {};
-  invoices.filter(i => i.status === 'Paid' && i.project_id).forEach(i => {
-    projMap[i.project_id!] = (projMap[i.project_id!] || 0) + (i.amount || 0);
-  });
-  Object.entries(projMap).forEach(([pid, amt]) => {
-    const proj = _projects.find(p => p.id === +pid);
-    if (proj) projProfit.push({ name: proj.name, amount: amt });
-  });
-  projProfit.sort((a, b) => b.amount - a.amount);
-  const maxProj = Math.max(...projProfit.map(p => p.amount), 1);
+  // Gross profit per project this year: billed less direct costs. This chart
+  // was labelled profitability but showed paid invoices — sales, not profit.
+  const year = now.getFullYear();
+  const projProfit = projectGrossProfit(
+    { sobs: _sobs, invoices: _invoices, ledger: _ledger, projects: _projects },
+    { from: `${year}-01-01`, to: `${year}-12-31` },
+  ).slice(0, 5);
+  const maxProj = Math.max(...projProfit.map(p => Math.abs(p.grossProfit)), 1);
+  const yearEntries = filterEntries(_ledger, { year, month: null, projectId: null });
 
   const chartsEl = document.getElementById('finance-charts');
   if (chartsEl) {
-    // Both monthly charts read the same paid invoices and bills, so they say so
-    // — the KPI cards above them count revenue from the cash ledger instead,
-    // and the two figures are allowed to differ.
-    const paidDocs = 'From paid invoices and bills';
+    const paidDocs = 'Money in and out, from the Cash Ledger';
     chartsEl.innerHTML = `
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
         ${monthlyBarsHTML(
@@ -388,24 +374,24 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
           </div>
         </div>
         <div class="card" style="padding:16px">
-          ${chartHeadingHTML('Project Profitability', 'Paid invoices, by project')}
+          ${chartHeadingHTML('Project Profitability', `Gross profit (billed − direct costs), ${year}`)}
           ${projProfit.length === 0
-            ? '<div style="font-size:12px;color:var(--ink-3)">No paid invoices linked to projects yet</div>'
-            : projProfit.slice(0, 5).map(p => `
+            ? '<div style="font-size:12px;color:var(--ink-3)">Nothing billed to a project this year yet</div>'
+            : projProfit.map(p => `
               <div style="margin-bottom:8px">
-                <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:65%">${escapeHtml(p.name)}</span><span style="font-size:11px;font-weight:600">${formatCurrency(p.amount)}</span></div>
-                <div style="height:6px;background:var(--linen-3);border-radius:3px"><div style="height:100%;width:${Math.round(p.amount / maxProj * 100)}%;background:var(--green);border-radius:3px;opacity:0.8"></div></div>
+                <div style="display:flex;justify-content:space-between;margin-bottom:3px"><span style="font-size:11px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%">${escapeHtml(p.name)}</span><span style="font-size:11px;font-weight:600;color:${p.grossProfit >= 0 ? 'var(--ink)' : 'var(--red)'}">${formatCurrency(p.grossProfit)}${p.marginPct == null ? '' : ` · ${p.marginPct.toFixed(0)}%`}</span></div>
+                <div style="height:6px;background:var(--linen-3);border-radius:3px"><div style="height:100%;width:${Math.round(Math.abs(p.grossProfit) / maxProj * 100)}%;background:${p.grossProfit >= 0 ? 'var(--green)' : 'var(--red)'};border-radius:3px;opacity:0.8"></div></div>
               </div>`).join('')}
         </div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
-        ${barChartHTML('Expense by Category', expenseByCategory(_ledger), 'var(--red)', 'From the cash ledger')}
-        ${barChartHTML('Revenue by Category', revenueByCategory(_ledger), 'var(--green)', 'From the cash ledger')}
+        ${barChartHTML('Expense by Category', expenseByCategory(yearEntries), 'var(--red)', `From the cash ledger, ${year}`)}
+        ${barChartHTML('Revenue by Category', revenueByCategory(yearEntries), 'var(--green)', `From the cash ledger, ${year}`)}
       </div>`;
   }
 
   // ── Revenue by Project table ───────────────────────────────────────────────
-  renderRevenueByProject(invoices, _projects);
+  renderRevenueByProject();
 
   // ── Unified Recent Activity feed ───────────────────────────────────────────
   const activity = [
