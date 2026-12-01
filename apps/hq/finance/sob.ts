@@ -7,9 +7,10 @@ import { APP_SETTINGS } from '@config/settings.ts';
 import {
   fetchSOBs, fetchSOBLineItems, createSOB, updateSOB, deleteSOB, upsertSOBLineItems,
 } from '@hq/finance/sobService.ts';
-import { _clients, _projects, _invoices, _sobs, setSOBs } from '@hq/core/state.ts';
+import { _clients, _projects, _invoices, _sobs, _contracts, setSOBs } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import { collectionFor, receiptsForSOB } from './collectionsCalc.ts';
+import { retainerStatus, retainerSOBDraft, retainerMonthLabel } from './recurringCalc.ts';
 import { collectionBadgeClass } from './templates/collections.ts';
 import type { SOB, SOBLineItem, InvoiceLineItem } from '@shared/types.ts';
 import { nextDocNumber } from '@shared/services/documents/docNumberService.ts';
@@ -266,6 +267,7 @@ export async function openSOBForProject(projectId: number) {
   const p = _projects.find(x => x.id === projectId);
   if (!p) { toast('Project not found', 'error'); return; }
   _editingSOBId = null;
+  _retainerLink = null;
 
   const quoted = p.proposal_id ? await fetchProposalLineItems(p.proposal_id) : [];
   const items  = sobLineItemsFor(p, quoted);
@@ -285,8 +287,34 @@ export async function openSOBForProject(projectId: number) {
   }, items), saveSOB);
 }
 
+// Set while the form open is a retainer month's bill, so the saved statement
+// is linked to its contract and month. Every other way into the form clears it.
+let _retainerLink: Pick<SOB, 'contract_id' | 'billing_month'> | null = null;
+
+// The next unbilled month of a retainer, as a draft statement to review.
+export async function openSOBForRetainer(contractId: number) {
+  const c = _contracts.find(x => x.id === contractId);
+  if (!c) { toast('Contract not found', 'error'); return; }
+  const today = todayISO();
+  const next = retainerStatus(c, _sobs, _invoices, today).nextToBill;
+  if (!next) { toast(`Every month of ${c.con_number} already has a statement`, 'error'); return; }
+
+  const { sob, items } = retainerSOBDraft(c, next, today);
+  const user = await getCurrentUser();
+  _editingSOBId = null;
+  _retainerLink = { contract_id: c.id, billing_month: next.month };
+  openModal(`Retainer bill — ${c.client}, ${retainerMonthLabel(next.month)}`, sobFormHTML({
+    ...sob,
+    sob_num:     nextDocNumber('SOB', _sobs.map(x => x.sob_num)),
+    due_date:    dueDateFrom(sob.issue_date ?? today),
+    prepared_by: user?.name ?? user?.email ?? '',
+    payment_instructions: defaultPaymentInstructions(),
+  }, items), saveSOB);
+}
+
 export function openAddSOB() {
   _editingSOBId = null;
+  _retainerLink = null;
   const autoNum = nextDocNumber('SOB', _sobs.map(s => s.sob_num));
   openModal('New Statement of Billing', sobFormHTML({ sob_num: autoNum }), saveSOB);
 }
@@ -295,6 +323,7 @@ export async function openEditSOB(id: number) {
   const s = _sobs.find(x => x.id === id);
   if (!s) return;
   _editingSOBId = id;
+  _retainerLink = null;
   const items = await fetchSOBLineItems(id);
   openModal('Edit Statement of Billing', sobFormHTML(s, items), saveSOB);
 }
@@ -304,6 +333,7 @@ export async function openDuplicateSOB(id: number) {
   if (!original) return;
   const items = await fetchSOBLineItems(id);
   _editingSOBId = null;
+  _retainerLink = null;
   const autoNum = nextDocNumber('SOB', _sobs.map(s => s.sob_num));
   const draft: Partial<SOB> = {
     sob_num:              autoNum,
@@ -424,8 +454,14 @@ export async function saveSOB() {
     toast('Billing statement updated', 'success');
     await logDocActivity('sob', sobId, sob_num, 'updated', actor);
   } else {
-    const result = await createSOB(payload);
-    if (!result) { toast('Could not create billing statement. Please try again.', 'error'); return; }
+    const result = await createSOB(_retainerLink ? { ...payload, ..._retainerLink } : payload);
+    if (!result) {
+      toast(_retainerLink
+        ? 'Could not create the retainer bill — that month may already have a statement, or database migration 025 has not been run yet.'
+        : 'Could not create billing statement. Please try again.', 'error');
+      return;
+    }
+    _retainerLink = null;
     sobId = result.id;
     toast('Billing statement created', 'success');
     await logDocActivity('sob', sobId, sob_num, 'created', actor);

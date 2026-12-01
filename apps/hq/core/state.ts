@@ -5,7 +5,7 @@ import type {
   Client, Proposal, Partner, Document, Invoice, Bill,
   PayrollRun, Project, ImpactEntry, BirFiling, Event, EventRegistration, SOB, UserRole, Meeting,
   PurchaseOrder, FinancialAccount, CashLedgerEntry, FounderCapitalEntry, Budget,
-  FinanceAttachment, Payment,
+  FinanceAttachment, Payment, Contract,
 } from '@shared/types.ts';
 
 export let _userRole: UserRole = 'admin';
@@ -52,6 +52,10 @@ export function setCurrentEvent(v: Event | null): void { _currentEvent = v; }
 
 export let _sobs: SOB[] = [];
 export function setSOBs(v: SOB[]): void { _sobs = v; }
+
+// Read by Finance for retainers; the Documents → Contracts tab keeps its own copy.
+export let _contracts: Contract[] = [];
+export function setContracts(v: Contract[]): void { _contracts = v; }
 
 export let _meetings: Meeting[] = [];
 export function setMeetings(v: Meeting[]): void { _meetings = v; }

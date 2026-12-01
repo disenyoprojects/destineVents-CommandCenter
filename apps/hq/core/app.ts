@@ -98,7 +98,7 @@ import {
   setPayrollFilter, clearPayrollFilters,
 } from '../finance/payroll.ts';
 import {
-  openAddSOB, openEditSOB, saveSOB, handleDeleteSOB,
+  openAddSOB, openEditSOB, saveSOB, handleDeleteSOB, openSOBForRetainer,
   openDuplicateSOB, archiveSOB, restoreSOB, convertSOBToInvoice,
   toggleArchivedSOBs, addSOBRow, recalcSOB, printSOB, openSOBSendEmail,
   setSOBPage,
@@ -513,7 +513,7 @@ declare global {
     openDuplicateInvoice: typeof openDuplicateInvoice; printInvoice: typeof printInvoice;
     archiveInvoice: typeof archiveInvoice; restoreInvoice: typeof restoreInvoice;
     toggleArchivedInvoices: typeof toggleArchivedInvoices; openInvoiceFromSOB: typeof openInvoiceFromSOB;
-    openAddSOB: typeof openAddSOB; openEditSOB: typeof openEditSOB; saveSOB: typeof saveSOB;
+    openAddSOB: typeof openAddSOB; openEditSOB: typeof openEditSOB; saveSOB: typeof saveSOB; openSOBForRetainer: typeof openSOBForRetainer;
     handleDeleteSOB: typeof handleDeleteSOB; openDuplicateSOB: typeof openDuplicateSOB;
     archiveSOB: typeof archiveSOB; restoreSOB: typeof restoreSOB;
     convertSOBToInvoice: typeof convertSOBToInvoice; toggleArchivedSOBs: typeof toggleArchivedSOBs;
@@ -677,7 +677,7 @@ Object.assign(window, {
   // AI
   selectTemplate, copyAIOutput, simulateAI, saveAIOutput,
   // SOB (Statement of Billing)
-  openAddSOB, openEditSOB, saveSOB, handleDeleteSOB,
+  openAddSOB, openEditSOB, saveSOB, handleDeleteSOB, openSOBForRetainer,
   openDuplicateSOB, archiveSOB, restoreSOB, convertSOBToInvoice,
   toggleArchivedSOBs, addSOBRow, recalcSOB, printSOB, openSOBRecordPayment, openSOBSendEmail,
   setSOBPage,

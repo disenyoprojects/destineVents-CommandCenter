@@ -9,7 +9,7 @@ import { nextDocNumber } from '@shared/services/documents/docNumberService.ts';
 import { logDocActivity } from '@shared/services/documents/activityLogService.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
 import { canTransition } from '@shared/documents/docTransitions.ts';
-import { _invoices, _sobs, _projects, _paymentsToReview } from '@hq/core/state.ts';
+import { _invoices, _sobs, _projects, _paymentsToReview, _contracts } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Invoice, InvoiceLineItem, SOB } from '@shared/types.ts';
 import { createInvoice, upsertLineItems } from '@hq/finance/financeService.ts';
@@ -21,6 +21,8 @@ import {
   collectionsStatsHTML, collectionsFilterHTML, collectionRowHTML, sobPaymentFormHTML, paymentsToReviewHTML,
   matchesCollectionsFilter, COLLECTIONS_FILTERS, type CollectionsFilter,
 } from '../templates/collections.ts';
+import { isRetainer, retainerStatus, retainersSummary } from '../recurringCalc.ts';
+import { retainersPanelHTML } from '../templates/retainers.ts';
 import { syncInvoiceToLedger } from './invoiceLedger.ts';
 import { printOfficialReceipt } from './ar.ts';
 // Circular by module graph, safe by use: only called inside a function body.
@@ -57,6 +59,14 @@ export function renderCollections() {
   const filterEl  = document.getElementById('collections-filters');
   const tbodyEl   = document.getElementById('collections-tbody');
   if (!statsEl || !filterEl || !tbodyEl) return;
+
+  const today = todayISO();
+  const retainers = _contracts
+    .filter(c => !c.archived_at && isRetainer(c))
+    .map(c => retainerStatus(c, _sobs, _invoices, today))
+    .sort((a, b) => Number(b.needsBilling) - Number(a.needsBilling) || Number(b.live) - Number(a.live));
+  const retainersEl = document.getElementById('collections-retainers');
+  if (retainersEl) retainersEl.innerHTML = retainersPanelHTML(retainers, retainersSummary(retainers));
 
   const rows = collectionRows();
   statsEl.innerHTML = paymentsToReviewHTML(_paymentsToReview, _invoices)

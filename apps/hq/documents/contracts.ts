@@ -14,6 +14,7 @@ import {
 import { _projects } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Contract } from '@shared/types.ts';
+import { retainerTerm } from '@hq/finance/recurringCalc.ts';
 
 // ── Module state ──────────────────────────────────────────────────────────────
 
@@ -167,7 +168,8 @@ function _contractRowHTML(c: Contract): string {
     </td>
     <td style="font-size:11px;color:var(--ink-3)">${proj ? escapeHtml(proj.name) : '—'}</td>
     <td style="font-size:11px;color:var(--ink-3)">${c.contract_date ?? '—'}</td>
-    <td class="amount-cell">${formatCurrency(c.value)}</td>
+    <td class="amount-cell">${formatCurrency(c.value)}${c.billing_type === 'recurring' && c.monthly_fee
+      ? `<div style="font-size:10.5px;color:var(--ink-3)">${formatCurrency(c.monthly_fee)} / month · ${retainerTerm(c)} mo</div>` : ''}</td>
     <td><span class="badge badge-${statusCls}">${escapeHtml(c.status)}</span></td>
     <td><div class="flex-gap" style="gap:4px">${actions}</div></td>
   </tr>`;
@@ -204,6 +206,7 @@ export async function openEditContract(id: number) {
 }
 
 function _contractFormHTML(c: Partial<Contract> = {}): string {
+  const recurring  = c.billing_type === 'recurring';
   const statusOpts = CON_STATUSES.map(s => `<option${s === (c.status ?? 'Draft') ? ' selected' : ''}>${s}</option>`).join('');
   const projOpts   = `<option value="">— No project —</option>` +
     _projects.map(p => `<option value="${p.id}"${c.project_id === p.id ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('');
@@ -217,7 +220,16 @@ function _contractFormHTML(c: Partial<Contract> = {}): string {
     <div class="form-group"><div class="form-label">Contract Date</div><input class="form-input" id="fc-contract-date" type="date" value="${c.contract_date ?? ''}"/></div>
     <div class="form-group"><div class="form-label">Start Date</div><input class="form-input" id="fc-start-date" type="date" value="${c.start_date ?? ''}"/></div>
     <div class="form-group"><div class="form-label">End Date</div><input class="form-input" id="fc-end-date" type="date" value="${c.end_date ?? ''}"/></div>
-    <div class="form-group"><div class="form-label">Contract Value (₱)</div><input class="form-input" id="fc-value" type="number" min="0" step="0.01" value="${c.value ?? 0}"/></div>
+    <div class="form-group"><div class="form-label">Contract Value (₱)</div><input class="form-input" id="fc-value" type="number" min="0" step="0.01" value="${c.value ?? 0}"/>
+      <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">For a monthly retainer this is worked out as fee × months.</div></div>
+    <div class="form-group"><div class="form-label">Billing</div>
+      <select class="form-input" id="fc-billing-type">
+        <option value="one_time"${recurring ? '' : ' selected'}>One-time</option>
+        <option value="recurring"${recurring ? ' selected' : ''}>Monthly retainer</option>
+      </select></div>
+    <div class="form-group"><div class="form-label">Monthly Fee (₱, retainer)</div><input class="form-input" id="fc-monthly-fee" type="number" min="0" step="0.01" value="${c.monthly_fee ?? ''}" placeholder="e.g. 1500"/></div>
+    <div class="form-group"><div class="form-label">Number of Months (retainer)</div><input class="form-input" id="fc-term-months" type="number" min="1" step="1" value="${c.term_months ?? ''}" placeholder="e.g. 6"/></div>
+    <div class="form-group"><div class="form-label">Billing Day of Month (retainer)</div><input class="form-input" id="fc-billing-day" type="number" min="1" max="28" step="1" value="${c.billing_day ?? ''}" placeholder="1–28; blank = start date's day"/></div>
     <div class="form-group"><div class="form-label">Prepared By</div><input class="form-input" id="fc-prepared-by" value="${escapeHtml(c.prepared_by ?? '')}" placeholder="Name of preparer"/></div>
     <div class="form-group"><div class="form-label">Signed By (Client)</div><input class="form-input" id="fc-signed-by" value="${escapeHtml(c.signed_by ?? '')}" placeholder="Client signatory name"/></div>
     <div class="form-group"><div class="form-label">Date Signed</div><input class="form-input" id="fc-signed-at" type="date" value="${c.signed_at ?? ''}"/></div>
@@ -254,16 +266,20 @@ export async function saveContract() {
     terms:         (document.getElementById('fc-terms')        as HTMLTextAreaElement).value.trim() || null,
   };
 
+  const retainer = _readRetainerTerms(payload);
+  if (typeof retainer === 'string') { toast(retainer, 'error'); return; }
+  const record: Partial<Contract> = { ...payload, ...retainer };
+
   const user  = await getCurrentUser();
   const actor = user?.name ?? user?.email ?? null;
 
   if (_editingContractId) {
-    const ok = await updateContract(_editingContractId, payload);
+    const ok = await updateContract(_editingContractId, record);
     if (!ok) { toast('Could not update contract', 'error'); return; }
     toast('Contract updated', 'success');
     await logDocActivity('contract', _editingContractId, conNum, 'updated', actor);
   } else {
-    const result = await createContract(payload);
+    const result = await createContract(record);
     if (!result) { toast('Could not create contract. Please try again.', 'error'); return; }
     toast('Contract created', 'success');
     await logDocActivity('contract', result.id, conNum, 'created', actor);
@@ -271,6 +287,28 @@ export async function saveContract() {
 
   closeModal();
   loadContracts();
+}
+
+// Migration 025 fields. Only sent for a retainer, or when turning one back to
+// one-time, so one-time contracts still save before the migration is run.
+function _readRetainerTerms(payload: Partial<Contract>): Partial<Contract> | string {
+  const num  = (id: string) => (document.getElementById(id) as HTMLInputElement).value.trim();
+  const type = (document.getElementById('fc-billing-type') as HTMLSelectElement).value;
+  const was  = _contracts.find(x => x.id === _editingContractId)?.billing_type === 'recurring';
+  if (type !== 'recurring') {
+    return was ? { billing_type: 'one_time', monthly_fee: null, billing_day: null, term_months: null } : {};
+  }
+  const fee  = Number(num('fc-monthly-fee'));
+  const term = num('fc-term-months') ? Number(num('fc-term-months')) : null;
+  const day  = num('fc-billing-day') ? Number(num('fc-billing-day')) : null;
+  if (!(fee > 0)) return 'Enter the monthly fee for the retainer';
+  if (!payload.start_date) return 'A retainer needs a start date — the first month billed';
+  if (term == null && !payload.end_date) return 'Enter the number of months, or an end date';
+  if (term != null && !(Number.isInteger(term) && term > 0)) return 'Number of months must be a whole number above 0';
+  if (day != null && !(Number.isInteger(day) && day >= 1 && day <= 28)) return 'Billing day must be between 1 and 28';
+  const terms: Partial<Contract> = { billing_type: 'recurring', monthly_fee: fee, term_months: term, billing_day: day };
+  const months = retainerTerm({ ...payload, ...terms } as Contract);
+  return { ...terms, value: Math.round(fee * months * 100) / 100 };
 }
 
 export async function handleDeleteContract(id: number) {

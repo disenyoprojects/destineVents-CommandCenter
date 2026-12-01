@@ -277,6 +277,12 @@ export interface Contract {
   signed_at: string | null;
   archived_at: string | null;
   created_at: string;
+  // Migration 025 — monthly retainers. A recurring contract bills monthly_fee
+  // on billing_day for term_months months; see recurringCalc.ts.
+  billing_type?: 'one_time' | 'recurring';
+  monthly_fee?: number | null;
+  billing_day?: number | null;
+  term_months?: number | null;
 }
 
 export interface Document {
@@ -374,6 +380,10 @@ export interface SOB {
   superseded_by?: number | null;
   outcome_note?: string | null;
   last_followup_at?: string | null;
+  // Migration 025. The retainer this statement bills, and which month of it
+  // (first of the month). One live statement per contract per month.
+  contract_id?: number | null;
+  billing_month?: string | null;
   archived_at: string | null;
   created_at: string;
 }
