@@ -19,7 +19,7 @@ import { fetchFounderCapital } from '@hq/finance/founderService.ts';
 import { fetchBudgets } from '@hq/finance/budgetService.ts';
 import {
   _projects, _invoices, _bills, _payroll, _birFilings, _sobs, _pos,
-  _accounts, _ledger, _founderCapital,
+  _accounts, _ledger, _founderCapital, _contracts, _proposals, _budgets,
   setClients, setProjects, setPartners, setInvoices, setBills,
   setPayroll, setBirFilings, setSOBs, setPOs,
   setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview, setContracts, setProposals,
@@ -27,6 +27,9 @@ import {
 import { cashPosition, founderEquity, INTERNAL_CATEGORIES } from './ledgerCalc.ts';
 import { monthlySummary, expenseByCategory, revenueByCategory, filterEntries } from './reportsCalc.ts';
 import { projectBilling, projectGrossProfit } from './businessPL.ts';
+import { financeSnapshot } from './snapshotCalc.ts';
+import { APP_SETTINGS } from '@config/settings.ts';
+import { snapshotHTML } from './templates/snapshot.ts';
 import { calendarDay } from './arCalc.ts';
 import { localISODate } from '@shared/utils/dateUtils.ts';
 import { barChartHTML, chartHeadingHTML, monthlyBarsHTML, cashFlowTrendHTML } from './templates/reports.ts';
@@ -310,11 +313,21 @@ function _dashboardGroupsHTML(summary: ReturnType<typeof calcFinanceSummary>): s
   ].join('')}</div>`;
 }
 
+// The founder's ten numbers (handover §9), added above the existing groups
+// rather than rearranging them.
+function _snapshotSectionHTML(): string {
+  return snapshotHTML(financeSnapshot({
+    sobs: _sobs, invoices: _invoices, bills: _bills, contracts: _contracts, ledger: _ledger,
+    accounts: _accounts, projects: _projects, proposals: _proposals, budgets: _budgets,
+    paymentTermDays: APP_SETTINGS.finance.paymentTermDays,
+  }, localISODate()));
+}
+
 export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
   const summary = calcFinanceSummary(invoices, bills, _payroll, new Date(), _sobs);
 
   // ── KPI groups (handout §2) ─────────────────────────────────────────────────
-  gEl('finance-stats').innerHTML = _dashboardGroupsHTML(summary);
+  gEl('finance-stats').innerHTML = _snapshotSectionHTML() + _dashboardGroupsHTML(summary);
 
   // ── Charts ────────────────────────────────────────────────────────────────
   const now = new Date();
