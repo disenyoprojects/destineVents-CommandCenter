@@ -54,7 +54,10 @@ export function financeSnapshot(d: SnapshotData, today: string): FinanceSnapshot
   const thisMonth = businessPL(plData, { from: `${mm}-01`, to: `${mm}-${lastDay(year, month)}`, projectId: null, category: null });
   const ytd       = businessPL(plData, { from: `${year}-01-01`, to: today, projectId: null, category: null });
 
-  const sobRows = d.sobs.filter(s => !s.archived_at).map(s => collectionFor(s, d.invoices, today));
+  // Pesos only, like outstanding: a USD statement can't be added in as pesos.
+  const sobRows = d.sobs
+    .filter(s => !s.archived_at && (!s.currency || s.currency === 'PHP'))
+    .map(s => collectionFor(s, d.invoices, today));
   const standaloneOverdue = d.invoices.filter(i =>
     isOutstandingInvoice(i) && !isCoveredBySOB(i, d.sobs) && isOverdueInvoice(i, today));
   const sobSummary = collectionsSummary(sobRows);

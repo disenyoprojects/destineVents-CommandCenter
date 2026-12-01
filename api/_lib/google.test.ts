@@ -66,17 +66,27 @@ describe('eventIdFor / eventBody — one Calendar event per meeting', () => {
       participants: [{ name: 'Ana', email: 'ana@client.com' }, { name: 'No email', email: null }, { name: 'Bad', email: 'nope' }],
       wants_meet_link: false,
     };
-    const body = g.eventBody(meeting, 'req-1');
+    const body = g.eventBody(meeting);
     expect(body.id).toBe('hqmtg000005');
     expect(body.start).toEqual({ dateTime: '2026-12-03T02:00:00.000Z', timeZone: 'Asia/Manila' });
     expect(body.attendees).toEqual([{ email: 'ana@client.com', displayName: 'Ana' }]);
-    expect(body.description).toContain('Send quote');
     expect(body.conferenceData).toBeUndefined();
-    expect(g.eventBody({ ...meeting, wants_meet_link: true }, 'req-1').conferenceData.createRequest.requestId).toBe('req-1');
+    expect(g.eventBody({ ...meeting, wants_meet_link: true }).conferenceData.createRequest.requestId).toBe('hq-meet-5');
+  });
+
+  it('never puts internal notes, outcome or next steps in the event guests receive', () => {
+    const body = g.eventBody({ id: 5, start_datetime: '2026-12-03T02:00:00Z', meeting_notes: 'client hesitant on budget',
+      outcome: 'upsell', next_steps: 'push upsell', follow_up_actions: 'x' });
+    expect(JSON.stringify(body)).not.toMatch(/hesitant|upsell|push/);
+  });
+
+  it('asks for a Meet link only once, so an existing link is never swapped', () => {
+    expect(g.eventBody({ id: 5, start_datetime: '2026-12-03T02:00:00Z', wants_meet_link: true, google_meet_link: 'https://meet.google.com/abc' }).conferenceData)
+      .toBeUndefined();
   });
 
   it('defaults to one hour when there is no end time', () => {
-    const body = g.eventBody({ id: 1, start_datetime: '2026-12-03T02:00:00Z' }, 'r');
+    const body = g.eventBody({ id: 1, start_datetime: '2026-12-03T02:00:00Z' });
     expect(body.end.dateTime).toBe('2026-12-03T03:00:00.000Z');
   });
 });
@@ -103,5 +113,23 @@ describe('emailFromIdToken', () => {
     const payload = Buffer.from(JSON.stringify({ email: 'destinevents.biz@gmail.com' })).toString('base64url');
     expect(g.emailFromIdToken(`h.${payload}.s`)).toBe('destinevents.biz@gmail.com');
     expect(g.emailFromIdToken('garbage')).toBeNull();
+  });
+});
+
+describe('state cookie — the consent link only finishes in the browser that started it', () => {
+  it('reads its own cookie back and matches only the same nonce', () => {
+    const nonce = g.newNonce();
+    const cookie = g.stateCookie(nonce).split(';')[0];
+    expect(g.stateCookie(nonce)).toContain('HttpOnly');
+    expect(g.cookieNonce({ headers: { cookie: `other=1; ${cookie}` } })).toBe(nonce);
+    expect(g.sameNonce(nonce, nonce)).toBe(true);
+    expect(g.sameNonce(nonce, g.newNonce())).toBe(false);
+    expect(g.sameNonce(nonce, null)).toBe(false);
+  });
+
+  it('a state signed with the raw encryption key is not accepted', () => {
+    const body = Buffer.from(JSON.stringify({ kind: 'gmail', exp: 1e15 })).toString('base64url');
+    const sig = crypto.createHmac('sha256', KEY).update(body).digest('base64url');
+    expect(g.verifyState(`${body}.${sig}`, KEY, 1)).toBeNull();
   });
 });

@@ -10,8 +10,11 @@
 // Rules:
 // - Nothing is written if any row has a problem; every problem is listed with
 //   its row number, so the sheet can be fixed and run again.
-// - Every insert is skipped when the SOB / OR number already exists, so the
-//   file is safe to run twice.
+// - Before writing anything, the file checks the database: if any SOB or OR
+//   number in the sheet is already in HQ, or a project code doesn't exist, it
+//   stops with the list and changes nothing. That keeps an imported payment
+//   from landing on a statement someone already entered by hand, and makes a
+//   second run stop instead of doubling anything. Inserts are also guarded.
 // - Payments become Paid receipts against their statement (one OR per
 //   payment). They are NOT posted to the Cash Ledger here: earlier imports
 //   already put 2026 cash there, and posting again would count it twice. The
@@ -143,6 +146,25 @@ export function buildImportSql(statementsCsv, paymentsCsv = '') {
   if (errors.length) return { errors };
 
   const sobList = statements.map(s => q(s.sob_num)).join(', ');
+  const orList = payments.map(p => q(p.or_num)).join(', ');
+  const codes = [...new Set(statements.map(s => s.project_code).filter(Boolean))];
+  const guard = `do $$
+declare clash text;
+begin
+  select string_agg(sob_num, ', ') into clash from statements_of_billing where sob_num in (${sobList});
+  if clash is not null then
+    raise exception 'Already in HQ: %. Remove these from the sheet (or this file was already run). Nothing was changed.', clash;
+  end if;${orList ? `
+  select string_agg(or_num, ', ') into clash from invoices where or_num in (${orList});
+  if clash is not null then
+    raise exception 'OR numbers already in HQ: %. Nothing was changed.', clash;
+  end if;` : ''}${codes.length ? `
+  select string_agg(c, ', ') into clash from unnest(array[${codes.map(q).join(', ')}]) as c
+   where not exists (select 1 from projects p where p.code = c);
+  if clash is not null then
+    raise exception 'Unknown project codes: %. Check the codes on the Projects page. Nothing was changed.', clash;
+  end if;` : ''}
+end $$;`;
   const supersede = statements.filter(s => s.superseded_by).map(s =>
     `update statements_of_billing set superseded_by = (select id from statements_of_billing where sob_num = ${q(s.superseded_by)})
  where sob_num = ${q(s.sob_num)} and superseded_by is null;`);
@@ -151,6 +173,7 @@ export function buildImportSql(statementsCsv, paymentsCsv = '') {
     `-- ${statements.length} statements, ${payments.length} payments. Safe to run twice.`,
     '-- Run in Supabase -> SQL Editor after migrations 021 and 025.',
     'begin;',
+    guard,
     ...statements.map(statementSql),
     ...supersede,
     ...payments.map(paymentSql),

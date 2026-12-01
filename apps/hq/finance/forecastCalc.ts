@@ -84,7 +84,7 @@ export function openReceivables(sobs: SOB[], invoices: Invoice[], today: string)
 function retainerMonths(data: ForecastData) {
   return data.contracts
     .filter(c => !c.archived_at && isRetainer(c))
-    .flatMap(c => unbilledMonths(c, data.sobs).map(m => ({
+    .flatMap(c => unbilledMonths(c, data.sobs, false).map(m => ({
       fee: c.monthly_fee ?? 0, billingDate: m.billingDate, due: addDays(m.billingDate, data.paymentTermDays),
     })));
 }

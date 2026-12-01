@@ -84,9 +84,15 @@ function contractSOBs(c: Contract, sobs: SOB[]): SOB[] {
 
 // Months of a live retainer that have no statement yet, past and future —
 // what is contracted but not billed. Empty once the contract has ended.
-export function unbilledMonths(c: Contract, sobs: SOB[]): RetainerMonth[] {
+//
+// `draftHoldsMonth`: for deciding what to bill next, a draft already holds its
+// month (so nobody makes a second one). For the money figures it must not: a
+// draft is not billed (isBilledSOB), so its month stays contracted until the
+// statement is sent — otherwise it would vanish from every total in between.
+export function unbilledMonths(c: Contract, sobs: SOB[], draftHoldsMonth = true): RetainerMonth[] {
   if (!LIVE_STATUSES.includes(c.status)) return [];
-  const taken = new Set(contractSOBs(c, sobs).filter(s => !VOID_STATUSES.includes(s.status))
+  const holds = (s: SOB) => !VOID_STATUSES.includes(s.status) && (draftHoldsMonth || isBilledSOB(s));
+  const taken = new Set(contractSOBs(c, sobs).filter(holds)
     .map(s => (s.billing_month ?? '').slice(0, 7)));
   return retainerSchedule(c).filter(m => !taken.has(m.month.slice(0, 7)));
 }

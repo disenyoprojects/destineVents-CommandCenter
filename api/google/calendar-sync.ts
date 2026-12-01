@@ -4,7 +4,6 @@
 // to every participant with an email; a Meet link is added only if asked for.
 //
 // POST { meetingId, action: 'upsert' | 'cancel' } with an admin's token.
-const crypto = require('crypto');
 const { requireRole } = require('../_lib/auth');
 const { config, accessToken, eventIdFor, eventBody, cors } = require('../_lib/google');
 
@@ -43,7 +42,7 @@ async function google(method, url, token, body) {
 // back to confirmed.
 async function upsertEvent(meeting, token) {
   const id = eventIdFor(meeting.id);
-  const body = eventBody(meeting, crypto.randomUUID());
+  const body = eventBody(meeting);
   const query = '?conferenceDataVersion=1&sendUpdates=all';
   let r = await google('PATCH', `${api()}/${id}${query}`, token, { ...body, status: 'confirmed' });
   if (r.status === 404) {

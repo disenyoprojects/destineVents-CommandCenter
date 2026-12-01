@@ -6,6 +6,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const {
   config, verifyState, exchangeCode, encrypt, emailFromIdToken, originOf, SCOPES,
+  cookieNonce, sameNonce, stateCookie,
 } = require('../_lib/google');
 
 const back = (res, origin, result) => {
@@ -23,7 +24,10 @@ module.exports = async function handler(req, res) {
   const { code, state, error } = req.query || {};
   if (error) return back(res, origin, 'declined');
   const payload = verifyState(state, cfg.key);
-  if (!payload || !code) return back(res, origin, 'expired');
+  // Finished in the same browser that pressed Connect? The cookie is one-use.
+  const nonce = cookieNonce(req);
+  res.setHeader('Set-Cookie', stateCookie('', 0));
+  if (!payload || !code || !sameNonce(payload.nonce, nonce)) return back(res, origin, 'expired');
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
 

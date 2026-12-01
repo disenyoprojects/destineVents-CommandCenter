@@ -18,8 +18,14 @@ module.exports = async function handler(req, res) {
   if (!KINDS.includes(kind)) return res.status(400).json({ error: 'Choose Calendar or Gmail.' });
 
   const cfg = config();
-  const { data: row } = await caller.admin.from('google_connections').select('refresh_token_enc').eq('kind', kind).maybeSingle();
-  if (cfg && row?.refresh_token_enc) {
+  const { data: rows } = await caller.admin.from('google_connections').select('kind, google_email, refresh_token_enc, revoked_at');
+  const row = (rows || []).find(r => r.kind === kind);
+  // Google's revoke removes HQ's access to the whole Google account, not one
+  // service. If the other service is still connected to the same account,
+  // only forget this one's tokens here, or it would break too.
+  const sharedGrant = (rows || []).some(r =>
+    r.kind !== kind && !r.revoked_at && r.refresh_token_enc && r.google_email && r.google_email === row?.google_email);
+  if (cfg && row?.refresh_token_enc && !sharedGrant) {
     try {
       await fetch('https://oauth2.googleapis.com/revoke', {
         method: 'POST',

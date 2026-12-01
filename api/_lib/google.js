@@ -50,16 +50,40 @@ function decrypt(sealed, key) {
 }
 
 // ── OAuth state: who started the connection, signed so it can't be forged ──
+// Signed with a key derived from GOOGLE_TOKEN_KEY, not the encryption key
+// itself. The state also carries a nonce that must match a short-lived
+// HttpOnly cookie set on the browser that pressed Connect, so a consent link
+// that leaks (history, a screenshot) can't be finished from anywhere else.
+const STATE_COOKIE = 'hq_google_oauth';
+const stateKey = key => crypto.createHmac('sha256', key).update('hq-google-oauth-state').digest();
+const newNonce = () => crypto.randomBytes(16).toString('base64url');
+
+function stateCookie(nonce, maxAgeSeconds = STATE_TTL_MS / 1000) {
+  return `${STATE_COOKIE}=${nonce}; Path=/api/google; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
+}
+
+function cookieNonce(req) {
+  const match = String(req?.headers?.cookie || '').match(new RegExp(`(?:^|;\\s*)${STATE_COOKIE}=([^;]+)`));
+  return match ? match[1] : null;
+}
+
+function sameNonce(a, b) {
+  if (!a || !b) return false;
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
 function signState(payload, key, now = Date.now()) {
   const body = Buffer.from(JSON.stringify({ ...payload, exp: now + STATE_TTL_MS })).toString('base64url');
-  const sig = crypto.createHmac('sha256', key).update(body).digest('base64url');
+  const sig = crypto.createHmac('sha256', stateKey(key)).update(body).digest('base64url');
   return `${body}.${sig}`;
 }
 
 function verifyState(state, key, now = Date.now()) {
   const [body, sig] = String(state || '').split('.');
   if (!body || !sig) return null;
-  const expected = crypto.createHmac('sha256', key).update(body).digest('base64url');
+  const expected = crypto.createHmac('sha256', stateKey(key)).update(body).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
@@ -111,28 +135,29 @@ function eventIdFor(meetingId) {
 }
 
 // Stored times are UTC timestamps; Google is also told the meeting's own
-// timezone so invites show the right local time.
-function eventBody(meeting, requestId) {
+// timezone so invites show the right local time. Only what an attendee may
+// see goes in: title, time, place, guests. Notes, outcome and next steps are
+// internal and never leave HQ — every guest gets a copy of the event.
+function eventBody(meeting) {
   const timeZone = meeting.timezone || 'Asia/Manila';
   const start = meeting.start_datetime;
   const end = meeting.end_datetime || new Date(new Date(start).getTime() + 60 * 60 * 1000).toISOString();
   const attendees = (meeting.participants || [])
     .filter(p => p && p.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email))
     .map(p => ({ email: p.email, displayName: p.name || undefined }));
-  const description = [meeting.meeting_notes, meeting.next_steps ? `Next steps: ${meeting.next_steps}` : '']
-    .filter(Boolean).join('\n\n');
   const body = {
     id: eventIdFor(meeting.id),
     summary: meeting.title || 'Meeting',
-    description: description || undefined,
     location: meeting.location || undefined,
     start: { dateTime: new Date(start).toISOString(), timeZone },
     end: { dateTime: new Date(end).toISOString(), timeZone },
     attendees,
   };
-  if (meeting.wants_meet_link) {
+  // Ask for a Meet link only once. The request id comes from the meeting, so
+  // a retry is the same request and Google never swaps the link for a new one.
+  if (meeting.wants_meet_link && !meeting.google_meet_link) {
     body.conferenceData = {
-      createRequest: { requestId, conferenceSolutionKey: { type: 'hangoutsMeet' } },
+      createRequest: { requestId: `hq-meet-${meeting.id}`, conferenceSolutionKey: { type: 'hangoutsMeet' } },
     };
   }
   return body;
@@ -236,6 +261,7 @@ function cors(res, methods) {
 
 module.exports = {
   SCOPES, KINDS, config, encrypt, decrypt, signState, verifyState, authUrl, redirectUri,
+  newNonce, stateCookie, cookieNonce, sameNonce,
   emailFromIdToken, eventIdFor, eventBody, parseAddresses, rawEmail,
   exchangeCode, accessToken, originOf, cors,
 };

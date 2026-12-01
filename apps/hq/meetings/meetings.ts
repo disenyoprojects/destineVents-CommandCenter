@@ -398,16 +398,20 @@ export async function saveMeeting(): Promise<void> {
   }
 }
 
-// Keep Google Calendar in step: a cancelled meeting is removed there, any
-// other meeting with a time is created or updated. Not Scheduled ones (no
-// time yet) are left alone. Does nothing unless Calendar is connected.
+// Keep Google Calendar in step: a cancelled meeting is removed there, a
+// scheduled one is created or updated. Completed, No Show and Not Scheduled
+// meetings are left as they are, so writing up the outcome afterwards never
+// sends guests an "event updated" email. Does nothing unless Calendar is
+// connected.
 async function _syncAfterChange(id: number, status: string | null, start: string | null): Promise<void> {
   if (status === 'Cancelled') {
     const m = _meetings.find(x => x.id === id);
-    if (m?.google_event_id || m?.sync_status === 'synced') await syncMeeting(id, 'cancel');
+    // 'error' too: a failed sync may still have reached Google. A cancel of an
+    // event that isn't there is treated as done.
+    if (m?.google_event_id || m?.sync_status === 'synced' || m?.sync_status === 'error') await syncMeeting(id, 'cancel');
     return;
   }
-  if (start) await syncMeeting(id, 'upsert');
+  if (status === 'Scheduled' && start) await syncMeeting(id, 'upsert');
 }
 
 export async function retryMeetingSync(id: number): Promise<void> {

@@ -7,13 +7,18 @@
 //               their own) + retainer months due in the period, not billed yet
 //   Expected  = won quotations not billed yet, less retainer months already
 //               contracted for the same project
-//   Gap       = Target − Committed − Expected, never below zero
+//   Gap       = Target − Committed, never below zero — what is still to bill
+//               this period. Expected is shown beside it (gap after expected),
+//               not inside it: it is the all-time backlog of won work, not
+//               this period's, and would otherwise cover every month at once.
 //
 // Each peso is counted once: a retainer month moves from "due" to "billed"
-// when its statement is sent, and a won quotation only counts the part no
-// statement or retainer covers. These definitions are the default until the
+// when its statement is sent (a draft still counts as due), and a won
+// quotation only counts the part no statement or retainer covers — matched
+// through its project, or for a retainer with no project, through its client. These definitions are the default until the
 // founder confirms them. Pure and DOM-free; unit-tested in targetCalc.test.ts.
 import type { Budget, Contract, Invoice, Project, Proposal, SOB } from '@shared/types.ts';
+import { isBilledSOB } from './collectionsCalc.ts';
 import { billedRevenueItems } from './businessPL.ts';
 import { isRetainer, unbilledMonths } from './recurringCalc.ts';
 
@@ -34,7 +39,8 @@ export interface TargetProgress {
   retainersDue: number;
   committed: number;
   expected: number;
-  gap: number | null;
+  gap: number | null;               // target − committed
+  gapAfterExpected: number | null;  // what is left if all expected work is billed
   pct: number | null;     // committed as a share of target
 }
 
@@ -68,10 +74,24 @@ function periodRange(year: number, month: number | null): { from: string; to: st
 function retainerBacklogByProject(contracts: Contract[], sobs: SOB[]): Map<number, number> {
   const backlog = new Map<number, number>();
   for (const c of contracts.filter(x => !x.archived_at && isRetainer(x) && x.project_id != null)) {
-    const amount = unbilledMonths(c, sobs).length * (c.monthly_fee ?? 0);
+    const amount = unbilledMonths(c, sobs, false).length * (c.monthly_fee ?? 0);
     backlog.set(c.project_id as number, (backlog.get(c.project_id as number) ?? 0) + amount);
   }
   return backlog;
+}
+
+const clientKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+// A retainer with no project can't be matched by project, so its billed and
+// still-to-bill amounts are matched to the won quotation by client instead.
+function unlinkedRetainerByClient(contracts: Contract[], sobs: SOB[]): Map<string, number> {
+  const covered = new Map<string, number>();
+  for (const c of contracts.filter(x => !x.archived_at && isRetainer(x) && x.project_id == null)) {
+    const billed = sobs.filter(s => s.contract_id === c.id && isBilledSOB(s)).reduce((sum, s) => sum + (s.total_amount || 0), 0);
+    const amount = billed + unbilledMonths(c, sobs, false).length * (c.monthly_fee ?? 0);
+    covered.set(clientKey(c.client), (covered.get(clientKey(c.client)) ?? 0) + amount);
+  }
+  return covered;
 }
 
 function expectedFromWon(data: TargetData): number {
@@ -81,13 +101,19 @@ function expectedFromWon(data: TargetData): number {
     billedByProject.set(item.projectId, (billedByProject.get(item.projectId) ?? 0) + item.amount);
   }
   const backlog = retainerBacklogByProject(data.contracts, data.sobs);
+  const byClient = new Map(unlinkedRetainerByClient(data.contracts, data.sobs));
   return data.proposals
     .filter(p => p.status === 'Won' && !p.archived_at)
     .reduce((sum, p) => {
       const quoted  = Number(p.total_amount ?? p.value) || 0;
       const project = data.projects.find(x => x.proposal_id === p.id);
-      const covered = project ? (billedByProject.get(project.id) ?? 0) + (backlog.get(project.id) ?? 0) : 0;
-      return sum + Math.max(0, quoted - covered);
+      const viaProject = project ? (billedByProject.get(project.id) ?? 0) + (backlog.get(project.id) ?? 0) : 0;
+      // Each unlinked retainer peso covers one quotation only.
+      const left = Math.max(0, quoted - viaProject);
+      const key = clientKey(p.client);
+      const viaClient = Math.min(left, byClient.get(key) ?? 0);
+      if (viaClient) byClient.set(key, (byClient.get(key) ?? 0) - viaClient);
+      return sum + left - viaClient;
     }, 0);
 }
 
@@ -98,7 +124,7 @@ export function targetProgress(data: TargetData, year: number, month: number | n
     .reduce((s, i) => s + i.amount, 0);
   const retainersDue = data.contracts
     .filter(c => !c.archived_at && isRetainer(c))
-    .reduce((s, c) => s + unbilledMonths(c, data.sobs)
+    .reduce((s, c) => s + unbilledMonths(c, data.sobs, false)
       .filter(m => m.billingDate >= from && m.billingDate <= to).length * (c.monthly_fee ?? 0), 0);
   const committed = billed + retainersDue;
   const expected  = expectedFromWon(data);
@@ -109,7 +135,8 @@ export function targetProgress(data: TargetData, year: number, month: number | n
     retainersDue,
     committed,
     expected,
-    gap: target == null ? null : Math.max(0, target - committed - expected),
+    gap: target == null ? null : Math.max(0, target - committed),
+    gapAfterExpected: target == null ? null : Math.max(0, target - committed - expected),
     pct: target ? (committed / target) * 100 : null,
   };
 }

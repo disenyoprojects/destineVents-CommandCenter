@@ -27,11 +27,13 @@ export function targetPanelHTML(p: TargetProgress, scope: string, action: string
       ${summaryCard('Expected', p.expected, { color: 'var(--blue)', sub: 'Won quotations not billed yet' })}
       ${summaryCard('Gap to target', p.gap ?? 0, {
         color: p.gap ? 'var(--red)' : 'var(--green)',
-        sub: p.gap ? 'Still to sell' : 'Target covered',
+        sub: !p.gap ? 'Target covered' : p.gapAfterExpected
+          ? `${formatCurrency(p.gapAfterExpected)} even if all expected is billed`
+          : 'Covered if expected work is billed',
       })}
     </div>
     <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">
-      Committed = billed in this period + retainer months due and not billed yet. Gap = target − committed − expected.
+      Committed = billed in this period + retainer months due and not billed yet. Gap = target − committed. Expected is all won work not billed yet, whenever it is billed.
     </div>
   </div>`;
 }

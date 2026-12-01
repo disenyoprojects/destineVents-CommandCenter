@@ -150,3 +150,13 @@ describe('retainerSOBDraft — the statement for one month', () => {
     expect(d.sob.issue_date).toBe('2026-10-02');
   });
 });
+
+describe('unbilledMonths — drafts', () => {
+  it('a draft holds its month for what to bill next, but not for the money figures', async () => {
+    const { unbilledMonths } = await import('./recurringCalc.ts');
+    const draft = [sob({ billing_month: '2026-09-01', status: 'Draft' })];
+    expect(unbilledMonths(ongkoleyt(), draft)[0].month).toBe('2026-10-01');
+    expect(unbilledMonths(ongkoleyt(), draft, false)[0].month).toBe('2026-09-01');
+  });
+});
+

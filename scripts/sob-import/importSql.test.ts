@@ -74,4 +74,15 @@ describe('buildImportSql', () => {
     ));
     expect(r.sql).toContain("set superseded_by = (select id from statements_of_billing where sob_num = 'SOB-2')");
   });
+
+  it('stops before changing anything if a SOB, OR or project code clashes with the database', () => {
+    const r = buildImportSql(sheet('SOB-1,Acme,PRJ-9,2026-03-05,,1000,PHP,Partially Paid,,,'), pays('SOB-1,OR-1,100,2026-03-10,,'));
+    const guardAt = r.sql.indexOf('do $$');
+    expect(guardAt).toBeGreaterThan(r.sql.indexOf('begin;'));
+    expect(guardAt).toBeLessThan(r.sql.indexOf('insert into statements_of_billing'));
+    expect(r.sql).toContain("where sob_num in ('SOB-1')");
+    expect(r.sql).toContain("where or_num in ('OR-1')");
+    expect(r.sql).toContain("unnest(array['PRJ-9'])");
+  });
 });
+

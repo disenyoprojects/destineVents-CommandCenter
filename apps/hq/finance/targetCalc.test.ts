@@ -85,9 +85,10 @@ describe('targetProgress — target, committed, expected, gap', () => {
     expect(r.expected).toBe(0);
   });
 
-  it('gap is what is left after committed and expected, never below zero', () => {
+  it('gap is target less committed; expected is shown beside it, never below zero', () => {
     const r = targetProgress(data({ budgets: [budget({})], sobs: [sob({})], proposals: [proposal({ total_amount: 40000 })] }), 2026, 11);
-    expect(r.gap).toBe(30000);
+    expect(r.gap).toBe(70000);
+    expect(r.gapAfterExpected).toBe(30000);
     expect(r.pct).toBeCloseTo(30);
     const over = targetProgress(data({ budgets: [budget({ amount: 10000 })], sobs: [sob({})] }), 2026, 11);
     expect(over.gap).toBe(0);
@@ -97,5 +98,22 @@ describe('targetProgress — target, committed, expected, gap', () => {
     const r = targetProgress(data({ sobs: [sob({})] }), 2026, 11);
     expect(r.target).toBeNull();
     expect(r.gap).toBeNull();
+  });
+
+  it('a draft retainer bill keeps its month counted as due until it is sent', () => {
+    const r = targetProgress(data({
+      sobs: [sob({ id: 3, project_id: 20, contract_id: 7, billing_month: '2026-11-01', total_amount: 1500, status: 'Draft' })],
+      contracts: [retainer()],
+    }), 2026, 11);
+    expect(r.billed).toBe(0);
+    expect(r.retainersDue).toBe(1500);
+  });
+
+  it('a retainer with no project is matched to its won quotation by client, not counted twice', () => {
+    const r = targetProgress(data({
+      proposals: [proposal({ id: 60, client: 'Ongkoleyt', total_amount: 9000 })],
+      contracts: [retainer({ project_id: null })],
+    }), 2026, 11);
+    expect(r.expected).toBe(0);
   });
 });
