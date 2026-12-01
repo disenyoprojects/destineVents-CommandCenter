@@ -1,0 +1,2 @@
+sob_num,client,project_code,issue_date,due_date,amount,currency,outcome,superseded_by,description,notes
+SOB-2026-001,Example Client,PRJ-2026-001,2026-03-05,2026-04-04,50000,PHP,Partially Paid,,Website build,50% downpayment received
