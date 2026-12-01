@@ -127,6 +127,10 @@ describe('daysPastDue', () => {
     expect(daysPastDue('—', TODAY)).toBeNull();
   });
 
+  it('ignores a date that is not a real day', () => {
+    expect(daysPastDue('2026-02-30', TODAY)).toBeNull();
+  });
+
   it('is null without a due date', () => {
     expect(daysPastDue(null, TODAY)).toBeNull();
     expect(daysPastDue('', TODAY)).toBeNull();

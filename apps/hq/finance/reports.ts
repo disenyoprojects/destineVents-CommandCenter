@@ -8,7 +8,7 @@ import { escapeHtml } from '@shared/utils/helpers.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { downloadCSV, downloadExcel, printHTML } from '@shared/utils/exportUtils.ts';
 import { toast } from '@hq/core/ui.ts';
-import { _ledger, _accounts, _founderCapital, _projects, _sobs, _invoices } from '@hq/core/state.ts';
+import { _ledger, _accounts, _founderCapital, _projects, _sobs, _invoices, _userRole } from '@hq/core/state.ts';
 import {
   profitAndLoss, cashFlowStatement, monthlySummary,
   revenueByCategory, expenseByCategory, filterEntries, availableYears,
@@ -44,7 +44,22 @@ let _repProject: number | null = null;
 let _repCategory: string | null = null;
 
 const _filter = (): PeriodFilter => ({ year: _repYear, month: _repMonth, projectId: _repProject });
-const _scopeLabel = (): string => `${_repYear ?? 'All years'}${_repYear ? ` · ${monthLabel(_repMonth)}` : ''}`;
+// Reports that read the Cash Ledger, where payroll rows are admin-only.
+const LEDGER_REPORTS: ReadonlyArray<ReportType> = ['pl', 'plcash', 'cashflow', 'expense', 'summary', 'bank'];
+const PROJECT_REPORTS: ReadonlyArray<ReportType> = ['pl', 'plcash', 'revenue', 'expense', 'summary'];
+const _payrollHidden = (): boolean => _userRole !== 'admin' && LEDGER_REPORTS.includes(_repType);
+
+// Everything that narrows the figures, so an export can't be mistaken for the
+// company-wide report.
+const _scopeLabel = (): string => {
+  const parts = [`${_repYear ?? 'All years'}${_repYear ? ` · ${monthLabel(_repMonth)}` : ''}`];
+  if (_repProject != null && PROJECT_REPORTS.includes(_repType)) {
+    parts.push(`project: ${_projects.find(p => p.id === _repProject)?.name ?? _repProject}`);
+  }
+  if (_repCategory && _repType === 'pl') parts.push(`category: ${_repCategory}`);
+  if (_payrollHidden()) parts.push('payroll not included');
+  return parts.join(' · ');
+};
 const _reportLabel = (): string => REPORT_TYPES.find(r => r.value === _repType)?.label ?? 'Report';
 const _plData = (): PLData => ({ sobs: _sobs, invoices: _invoices, ledger: _ledger, projects: _projects });
 const ALL_TIME = { from: '0000-01-01', to: '9999-12-31' };
@@ -79,11 +94,21 @@ function _plColumns(): PLColumn[] {
 // Years with any ledger entry or billing, for the year filter.
 function _reportYears(): number[] {
   const years = new Set(availableYears(_ledger));
-  for (const s of _sobs) {
-    const y = Number((calendarDay(s.issue_date) ?? '').slice(0, 4));
+  for (const day of [..._sobs.map(s => s.issue_date), ..._invoices.map(i => i.date)]) {
+    const y = Number((calendarDay(day) ?? '').slice(0, 4));
     if (y) years.add(y);
   }
   return [...years].sort((a, b) => b - a);
+}
+
+// Payroll is admin-only (founder, 25 Nov), so for anyone else the ledger has no
+// payroll rows and every profit figure is higher than the real one. Say so.
+function _payrollBannerHTML(): string {
+  if (!_payrollHidden()) return '';
+  return `<div style="background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:8px 12px;margin-bottom:12px;font-size:12px;color:#92400e">
+    <strong>Payroll is not included.</strong> Payroll is visible to admins only, so expenses here leave it out and profit
+    is higher than the company's real figure. Ask an admin for the full report.
+  </div>`;
 }
 
 // ── Render ────────────────────────────────────────────────────────────────────
@@ -110,9 +135,10 @@ export function renderReports(): void {
       years: _reportYears(),
       year: _repYear, month: _repMonth, projectId: _repProject,
       projects: _projects, onChange: 'setReportFilter',
-      showProject: ['pl', 'plcash', 'revenue', 'expense', 'summary'].includes(_repType),
+      showProject: PROJECT_REPORTS.includes(_repType),
       extra: _repType === 'pl' ? _categorySelectHTML() : '',
     })}
+    ${_payrollBannerHTML()}
     <div id="rep-body">${_reportBodyHTML()}</div>`;
 }
 
@@ -145,6 +171,15 @@ function _twoCol(a: string, b: string): string {
 function _businessPLHTML(): string {
   const columns = _plColumns();
   const pl = columns[columns.length - 1].pl;
+  const notCounted = pl.notCounted
+    ? `<div style="font-size:11px;color:var(--amber);margin-top:8px">${pl.notCounted} billed item${pl.notCounted !== 1 ? 's are' : ' is'} not included: no issue date, or billed in a currency other than pesos. Fix the statement to include it.</div>`
+    : '';
+  if (_repCategory) {
+    return `<div style="font-size:11px;color:var(--ink-3);margin-bottom:10px">
+        Showing <strong>${escapeHtml(_repCategory)}</strong> only. Choose "All categories" to see the full P&amp;L.
+      </div>
+      ${plTableHTML(columns, _repCategory)}`;
+  }
   const margin = pl.grossMarginPct == null ? 'No revenue billed' : `${pl.grossMarginPct.toFixed(1)}% gross margin`;
   return `
     <div class="finance-stat-grid" style="margin-bottom:12px">
@@ -156,9 +191,9 @@ function _businessPLHTML(): string {
     <div style="font-size:11px;color:var(--ink-3);margin-bottom:10px;line-height:1.6">
       Revenue is what was <strong>billed</strong>: statements sent and invoices issued, by issue date. Costs are expenses
       <strong>paid</strong>, from the Cash Ledger. Founder money, transfers and adjustments are never included.
-      Cash actually collected is shown at the bottom, outside the P&amp;L.
+      Revenue includes VAT. Cash actually received (Cash Ledger) is shown at the bottom, outside the P&amp;L.
     </div>
-    ${plTableHTML(columns)}`;
+    ${plTableHTML(columns)}${notCounted}`;
 }
 
 function _plHTML(): string {
@@ -303,6 +338,9 @@ function _summaryHTML(): string {
 export function setReportType(): void {
   const v = (document.getElementById('rep-type') as HTMLSelectElement | null)?.value as ReportType | undefined;
   if (v) _repType = v;
+  // A filter the new report has no picker for must not keep narrowing it.
+  if (!PROJECT_REPORTS.includes(_repType)) _repProject = null;
+  if (_repType !== 'pl') _repCategory = null;
   renderReports();
 }
 
@@ -325,7 +363,7 @@ function _csvRows(): (string | number)[][] {
   const f = _filter();
   switch (_repType) {
     case 'pl': {
-      rows.push(...plExportRows(_plColumns()));
+      rows.push(...plExportRows(_plColumns(), _repCategory));
       break;
     }
     case 'plcash': {
@@ -438,10 +476,12 @@ export function printFinanceReport(): void {
 }
 
 // Turn the CSV row model into a simple print table (numbers right-aligned).
+// Headings and spacers span the widest row — the monthly P&L has 14 columns.
 function _printTableFromRows(rows: (string | number)[][]): string {
+  const span = Math.max(6, ...rows.map(r => r.length));
   const body = rows.map(r => {
-    if (r.length === 0) return '<tr><td colspan="6" style="border:none;height:8px"></td></tr>';
-    if (r.length === 1) return `<tr><td colspan="6" style="font-weight:700;border:none;padding-top:10px">${escapeHtml(String(r[0]))}</td></tr>`;
+    if (r.length === 0) return `<tr><td colspan="${span}" style="border:none;height:8px"></td></tr>`;
+    if (r.length === 1) return `<tr><td colspan="${span}" style="font-weight:700;border:none;padding-top:10px">${escapeHtml(String(r[0]))}</td></tr>`;
     return `<tr>${r.map((c, i) => {
       const isNum = typeof c === 'number';
       const val = isNum ? formatCurrency(c) : escapeHtml(String(c));

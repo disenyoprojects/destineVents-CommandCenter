@@ -337,7 +337,7 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
   const projProfit = projectGrossProfit(
     { sobs: _sobs, invoices: _invoices, ledger: _ledger, projects: _projects },
     { from: `${year}-01-01`, to: `${year}-12-31` },
-  ).slice(0, 5);
+  ).sort((a, b) => Math.abs(b.grossProfit) - Math.abs(a.grossProfit)).slice(0, 5);  // biggest losses matter too
   const maxProj = Math.max(...projProfit.map(p => Math.abs(p.grossProfit)), 1);
   const yearEntries = filterEntries(_ledger, { year, month: null, projectId: null });
 

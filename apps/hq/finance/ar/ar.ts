@@ -24,7 +24,8 @@ import {
 } from '@hq/core/state.ts';
 import { reverseSourceFromLedger } from '../ledgerPosting.ts';
 import { syncInvoiceToLedger } from './invoiceLedger.ts';
-import { collectionFor, isBilledSOB, receiptsForSOB, sobForInvoice } from '../collectionsCalc.ts';
+import { collectionFor, isBilledSOB, isCoveredBySOB, receiptsForSOB, sobForInvoice } from '../collectionsCalc.ts';
+import { isOutstandingInvoice } from '../arCalc.ts';
 import { canTransition } from '@shared/documents/docTransitions.ts';
 import { PROJECT_PIPELINE, isInFlight, type ProjectStatus } from '@shared/projects/projectStatus.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
@@ -195,7 +196,11 @@ export function renderAR(invoices: Invoice[]) {
     .filter(i => i.status === 'Paid')
     .sort((a, b) => (b.payment_date || b.date || '').localeCompare(a.payment_date || a.date || ''));
   const cancelled   = nonArchived.filter(i => i.status === 'Cancelled');
-  const outstanding = active.reduce((s, i) => s + i.amount, 0);
+  // Same rule as Collections: drafts aren't owed yet, and a receipt against a
+  // statement is counted on the statement, not a second time here.
+  const outstanding = nonArchived
+    .filter(i => isOutstandingInvoice(i) && !isCoveredBySOB(i, _sobs))
+    .reduce((s, i) => s + i.amount, 0);
   const totalAll    = nonArchived.reduce((s, i) => s + i.amount, 0);
 
   gEl('ar-summary').textContent =

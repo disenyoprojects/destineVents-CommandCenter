@@ -404,9 +404,13 @@ export async function saveSOB() {
   // already collected money would make its payments vanish from the client's
   // balance. Settle or cancel the remainder on this statement instead.
   if (existing && payload.status === 'Superseded' && existing.status !== 'Superseded') {
+    // Any live receipt blocks it, paid or not: an issued receipt would
+    // otherwise drop out of the client's balance with its statement.
     const paid = collectionFor(existing, _invoices, todayISO()).collected;
-    if (paid > 0) {
-      toast(`${existing.sob_num} already has ${formatCurrency(paid)} paid against it — it cannot be superseded. Record or cancel the remaining balance on it instead.`, 'error');
+    const live = receiptsForSOB(existing, _invoices).filter(i => i.status !== 'Cancelled');
+    if (paid > 0 || live.length) {
+      const what = paid > 0 ? `${formatCurrency(paid)} paid against it` : `${live.length} open receipt${live.length !== 1 ? 's' : ''}`;
+      toast(`${existing.sob_num} already has ${what} — it cannot be superseded. Settle or cancel its receipts first.`, 'error');
       return;
     }
   }

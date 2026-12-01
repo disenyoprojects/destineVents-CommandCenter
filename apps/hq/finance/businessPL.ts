@@ -55,30 +55,42 @@ export interface PLStatement {
   totalOtherExpenses: number;
   netProfit: number;
   cashCollected: number;     // client payments received in the period — beside, not in, the P&L
+  notCounted: number;        // billed items left out: no readable date, or not in pesos (see notCountedReason)
 }
 
 export interface BilledItem {
-  date: string;
+  date: string | null;       // null when the document has no readable date
   amount: number;
   projectId: number | null;
   source: string;
+  inPesos: boolean;          // false for a statement billed in another currency
 }
 
 const CLOSED_INVOICE = ['Draft', 'Cancelled'];
 
 // Every billed amount with the date it was billed. A receipt that collects
 // against a billed statement is already inside that statement, so only
-// invoices raised on their own are added. Undated items can't be placed in a
-// month and are left out.
+// invoices raised on their own are added. Items with no readable date, or in
+// another currency, are still returned (flagged) so callers can say how many
+// were left out of a total rather than drop them silently.
 export function billedRevenueItems(sobs: SOB[], invoices: Invoice[]): BilledItem[] {
   const fromSOBs = sobs
     .filter(isBilledSOB)
-    .map(s => ({ date: calendarDay(s.issue_date), amount: Number(s.total_amount) || 0, projectId: s.project_id ?? null, source: s.sob_num }));
+    .map(s => ({
+      date: calendarDay(s.issue_date), amount: Number(s.total_amount) || 0, projectId: s.project_id ?? null,
+      source: s.sob_num, inPesos: !s.currency || s.currency === 'PHP',
+    }));
   const fromInvoices = invoices
     .filter(i => !i.archived_at && !CLOSED_INVOICE.includes(i.status) && !isCoveredBySOB(i, sobs))
-    .map(i => ({ date: calendarDay(i.date), amount: Number(i.amount) || 0, projectId: i.project_id ?? null, source: i.or_num }));
-  return [...fromSOBs, ...fromInvoices].filter((x): x is BilledItem => x.date !== null);
+    .map(i => ({
+      date: calendarDay(i.date), amount: Number(i.amount) || 0, projectId: i.project_id ?? null,
+      source: i.or_num, inPesos: true,
+    }));
+  return [...fromSOBs, ...fromInvoices];
 }
+
+// A peso amount HQ can place in a period.
+const countable = (item: BilledItem) => item.inPesos && item.date !== null;
 
 const inRange = (day: string | null, f: PLFilter) => !!day && day >= f.from && day <= f.to;
 
@@ -95,13 +107,21 @@ export function businessPL(data: PLData, f: PLFilter): PLStatement {
   const projectName = (id: number | null) =>
     id == null ? 'No project' : data.projects.find(p => p.id === id)?.name ?? `Project ${id}`;
 
-  // Revenue, by project.
-  const revenueMap = new Map<string, number>();
+  // Revenue, by project (keyed by id, so two projects sharing a name stay apart).
+  const revenueById = new Map<number | null, number>();
+  let notCounted = 0;
   for (const item of billedRevenueItems(data.sobs, data.invoices)) {
-    if (!inRange(item.date, f)) continue;
     if (f.projectId != null && item.projectId !== f.projectId) continue;
-    const label = projectName(item.projectId);
-    revenueMap.set(label, (revenueMap.get(label) ?? 0) + item.amount);
+    if (!item.inPesos) { if (item.date === null || inRange(item.date, f)) notCounted++; continue; }
+    if (item.date === null) { notCounted++; continue; }
+    if (!inRange(item.date, f)) continue;
+    revenueById.set(item.projectId, (revenueById.get(item.projectId) ?? 0) + item.amount);
+  }
+  const revenueMap = new Map<string, number>();
+  for (const [id, amount] of revenueById) {
+    const name = projectName(id);
+    const label = revenueMap.has(name) && id != null ? `${name} (#${id})` : name;
+    revenueMap.set(label, (revenueMap.get(label) ?? 0) + amount);
   }
 
   // Costs and other income/expenses, by category, from the ledger.
@@ -158,6 +178,7 @@ export function businessPL(data: PLData, f: PLFilter): PLStatement {
     otherExpenses, totalOtherExpenses,
     netProfit: netOperatingProfit + totalOtherIncome - totalOtherExpenses,
     cashCollected,
+    notCounted,
   };
 }
 
@@ -203,7 +224,7 @@ export function projectGrossProfit(data: PLData, f: Pick<PLFilter, 'from' | 'to'
   const row = (id: number) => rows.get(id) ?? { billed: 0, directCosts: 0, collected: 0 };
 
   for (const item of billedRevenueItems(data.sobs, data.invoices)) {
-    if (item.projectId == null || !inRange(item.date, range)) continue;
+    if (item.projectId == null || !countable(item) || !inRange(item.date, range)) continue;
     rows.set(item.projectId, { ...row(item.projectId), billed: row(item.projectId).billed + item.amount });
   }
   for (const e of data.ledger) {
@@ -255,11 +276,17 @@ export function projectBilling(data: Pick<PLData, 'sobs' | 'invoices' | 'project
     rows.set(id, { ...cur, [field]: cur[field] + amount });
   };
 
-  for (const item of billedRevenueItems(data.sobs, data.invoices)) add(item.projectId, 'billed', item.amount);
+  // All time, so a statement with no issue date still counts as billed here
+  // (it already counts as owed). Statements in another currency are left out
+  // of peso totals entirely.
+  for (const item of billedRevenueItems(data.sobs, data.invoices)) {
+    if (item.inPesos) add(item.projectId, 'billed', item.amount);
+  }
   for (const i of data.invoices) {
     if (i.status === 'Paid' && !i.archived_at) add(i.project_id ?? null, 'collected', Number(i.amount) || 0);
   }
   for (const s of data.sobs.filter(isBilledSOB)) {
+    if (s.currency && s.currency !== 'PHP') continue;
     add(s.project_id ?? null, 'outstanding', collectionFor(s, data.invoices, today).outstanding);
   }
   for (const i of data.invoices) {

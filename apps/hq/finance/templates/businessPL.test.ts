@@ -5,7 +5,7 @@ import { plRows, plExportRows, plTableHTML } from './businessPL.ts';
 const pl = (over: Partial<PLStatement> = {}): PLStatement => ({
   revenue: [], totalRevenue: 0, directCosts: [], totalDirectCosts: 0, grossProfit: 0, grossMarginPct: null,
   operatingExpenses: [], totalOperatingExpenses: 0, netOperatingProfit: 0,
-  otherIncome: [], totalOtherIncome: 0, otherExpenses: [], totalOtherExpenses: 0, netProfit: 0, cashCollected: 0,
+  otherIncome: [], totalOtherIncome: 0, otherExpenses: [], totalOtherExpenses: 0, netProfit: 0, cashCollected: 0, notCounted: 0,
   ...over,
 });
 
@@ -26,7 +26,7 @@ describe('plRows', () => {
   it('runs top to bottom from revenue to net profit, with cash collected last and apart', () => {
     const labels = plRows(columns).filter(r => r.kind !== 'line').map(r => r.label);
     expect(labels).toEqual([
-      'Revenue (billed)', 'Total revenue', 'Direct project costs', 'Total direct costs', 'Gross profit', 'Gross margin',
+      'Revenue (billed, VAT-inclusive)', 'Total revenue', 'Direct project costs', 'Total direct costs', 'Gross profit', 'Gross margin',
       'Operating expenses', 'Total operating expenses', 'Net operating profit', 'Other income and expenses', 'Net profit',
       'Cash collected from clients (not part of the P&L)',
     ]);
@@ -45,5 +45,13 @@ describe('plTableHTML', () => {
   it('shows line labels as text, never as markup', () => {
     const html = plTableHTML([{ label: 'All time', pl: pl({ revenue: [{ label: '<b>X</b>', amount: 1 }], totalRevenue: 1 }) }]);
     expect(html).not.toContain('<b>X</b>');
+  });
+});
+
+describe('plRows with a category filter', () => {
+  it('shows only that category with its own total — no revenue or profit lines', () => {
+    const rows = plRows(columns, 'Software');
+    expect(rows.map(r => r.label)).toEqual(['Software only', 'Software', 'Total Software']);
+    expect(rows[2].values).toEqual([0, 1000, 1000]);
   });
 });

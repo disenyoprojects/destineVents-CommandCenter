@@ -32,7 +32,7 @@ async function syncBillToLedger(bill: Bill, createdBy: string | null = null) {
   return syncSourceLedger({
     isCash: bill.status === 'Paid' && !bill.archived_at,
     sourceType: 'bill', sourceId: bill.id, moduleSource: 'AP',
-    category: bill.category || 'Operations',
+    category: bill.category || 'Miscellaneous',  // uncategorised is overhead, not a project cost
     description: `Expense — ${bill.vendor ?? bill.payee}`,
     txnDate: bill.paid_at ?? bill.date ?? null,
     referenceNo: bill.expense_number ?? null,

@@ -19,9 +19,10 @@ export interface PLRow {
 }
 
 // Lines appear under their section in every column, even where a month has
-// none of them — the last column (year to date) holds every line.
+// none of them. Labels are gathered from every column, so a line that nets to
+// zero for the year still shows the months it moved in.
 function lineRows(columns: PLColumn[], pick: (pl: PLStatement) => PLLine[]): PLRow[] {
-  const labels = pick(columns[columns.length - 1].pl).map(l => l.label);
+  const labels = [...new Set(columns.flatMap(c => pick(c.pl).map(l => l.label)))];
   return labels.map(label => ({
     kind: 'line' as const,
     label,
@@ -29,10 +30,23 @@ function lineRows(columns: PLColumn[], pick: (pl: PLStatement) => PLLine[]): PLR
   }));
 }
 
-export function plRows(columns: PLColumn[]): PLRow[] {
+// With a category filter only that category's lines are meaningful: revenue,
+// profit and margin would compare the whole of revenue with one cost.
+function categoryRows(columns: PLColumn[], category: string): PLRow[] {
+  const all = (pl: PLStatement) => [...pl.directCosts, ...pl.operatingExpenses, ...pl.otherIncome, ...pl.otherExpenses];
+  const lines = lineRows(columns, all);
+  return [
+    { kind: 'section', label: `${category} only`, values: [] },
+    ...lines,
+    { kind: 'subtotal', label: `Total ${category}`, values: columns.map((_, i) => lines.reduce((s, r) => s + (r.values[i] ?? 0), 0)) },
+  ];
+}
+
+export function plRows(columns: PLColumn[], category: string | null = null): PLRow[] {
+  if (category) return categoryRows(columns, category);
   const v = (f: (pl: PLStatement) => number | null) => columns.map(c => f(c.pl));
   return [
-    { kind: 'section', label: 'Revenue (billed)', values: [] },
+    { kind: 'section', label: 'Revenue (billed, VAT-inclusive)', values: [] },
     ...lineRows(columns, pl => pl.revenue),
     { kind: 'subtotal', label: 'Total revenue', values: v(pl => pl.totalRevenue) },
     { kind: 'section', label: 'Direct project costs', values: [] },
@@ -53,9 +67,9 @@ export function plRows(columns: PLColumn[]): PLRow[] {
 }
 
 // For CSV / Excel / print: a header row, then one row per P&L row.
-export function plExportRows(columns: PLColumn[]): (string | number)[][] {
+export function plExportRows(columns: PLColumn[], category: string | null = null): (string | number)[][] {
   const header = ['', ...columns.map(c => c.label)];
-  const rows = plRows(columns).map(r => {
+  const rows = plRows(columns, category).map(r => {
     if (r.kind === 'section') return [r.label.toUpperCase()];
     const values = r.values.map(x => {
       if (x == null) return '';
@@ -74,10 +88,10 @@ function cell(row: PLRow, x: number | null): string {
   return `<td class="amount-cell" style="color:${color}${bold ? ';font-weight:700' : ''}">${x === 0 && row.kind === 'line' ? '—' : formatCurrency(x)}</td>`;
 }
 
-export function plTableHTML(columns: PLColumn[]): string {
+export function plTableHTML(columns: PLColumn[], category: string | null = null): string {
   const head = `<tr><th style="min-width:200px"></th>${columns.map((c, i) =>
     `<th style="text-align:right;white-space:nowrap${i === columns.length - 1 ? ';background:var(--linen-2)' : ''}">${escapeHtml(c.label)}</th>`).join('')}</tr>`;
-  const body = plRows(columns).map(r => {
+  const body = plRows(columns, category).map(r => {
     if (r.kind === 'section') {
       return `<tr><td colspan="${columns.length + 1}" style="font-weight:700;color:var(--ink);padding-top:12px;font-size:11px;letter-spacing:.06em;text-transform:uppercase">${escapeHtml(r.label)}</td></tr>`;
     }

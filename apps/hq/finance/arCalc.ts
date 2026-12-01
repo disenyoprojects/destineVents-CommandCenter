@@ -37,7 +37,13 @@ export const OVERDUE_AFTER_DAYS = 7;
 // anything else is parsed and read as the user's local date.
 export function calendarDay(value: string | null | undefined): string | null {
   if (!value) return null;
-  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+  // A plain date is taken as written, if it is a real day (2026-02-30 is not).
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const d = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value ? value : null;
+  }
+  // A full timestamp ("…T03:00:00Z") is read as the user's own calendar day;
+  // anything else is parsed the same way.
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : localISODate(d);
 }

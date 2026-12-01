@@ -34,7 +34,7 @@ const data = (over: Partial<PLData> = {}): PLData => ({
 describe('billedRevenueItems — what counts as billed', () => {
   it('counts a sent statement by its issue date', () => {
     expect(billedRevenueItems([sob({})], [])).toEqual([
-      { date: '2026-03-05', amount: 50000, projectId: 10, source: 'SOB-1' },
+      { date: '2026-03-05', amount: 50000, projectId: 10, source: 'SOB-1', inPesos: true },
     ]);
   });
 
@@ -60,8 +60,12 @@ describe('billedRevenueItems — what counts as billed', () => {
     ])).toEqual([]);
   });
 
-  it('leaves out a statement with no readable issue date', () => {
-    expect(billedRevenueItems([sob({ issue_date: '—' })], [])).toEqual([]);
+  it('flags a statement with no readable issue date instead of dropping it', () => {
+    expect(billedRevenueItems([sob({ issue_date: '—' })], [])[0].date).toBeNull();
+  });
+
+  it('flags a statement billed in another currency', () => {
+    expect(billedRevenueItems([sob({ currency: 'USD' })], [])[0].inPesos).toBe(false);
   });
 });
 
@@ -118,6 +122,22 @@ describe('businessPL — the founder\'s P&L for one period', () => {
     expect(pl.totalRevenue).toBe(50000);
     expect(pl.totalOperatingExpenses).toBe(3000);
     expect(pl.totalDirectCosts).toBe(0);
+  });
+
+  it('leaves USD and undated statements out of peso revenue, and counts them so the screen can say so', () => {
+    const pl = businessPL(data({
+      sobs: [sob({ id: 1 }), sob({ id: 2, currency: 'USD', total_amount: 5000 }), sob({ id: 3, issue_date: null })],
+    }), MARCH);
+    expect(pl.totalRevenue).toBe(50000);
+    expect(pl.notCounted).toBe(2);
+  });
+
+  it('keeps two projects with the same name on separate lines', () => {
+    const pl = businessPL(data({
+      sobs: [sob({ id: 1, project_id: 10 }), sob({ id: 2, project_id: 12, total_amount: 7000 })],
+      projects: [...projects, { id: 12, name: 'Website', code: 'PRJ-3' } as unknown as Project],
+    }), MARCH);
+    expect(pl.revenue).toHaveLength(2);
   });
 
   it('has no margin when nothing was billed', () => {
