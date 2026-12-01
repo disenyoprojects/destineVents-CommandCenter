@@ -1,26 +1,33 @@
-// Reports (§7) — Profit & Loss, Cash Flow Statement, Revenue, Expense,
-// Project Profitability, Founder Capital, Bank Ledger, Monthly Financial
-// Summary. All derived from the Cash Ledger; export to CSV or PDF (print).
+// Reports (§7) — Profit & Loss (business, on billed revenue; and cash), Cash
+// Flow Statement, Revenue, Expense, Project Profitability, Founder Capital,
+// Bank Ledger, Monthly Financial Summary. The business P&L and project
+// profitability read billing (businessPL.ts); the rest read the Cash Ledger.
+// Export to CSV, Excel or PDF (print).
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { downloadCSV, downloadExcel, printHTML } from '@shared/utils/exportUtils.ts';
 import { toast } from '@hq/core/ui.ts';
-import { _ledger, _accounts, _founderCapital, _projects } from '@hq/core/state.ts';
+import { _ledger, _accounts, _founderCapital, _projects, _sobs, _invoices } from '@hq/core/state.ts';
 import {
-  profitAndLoss, cashFlowStatement, projectProfitability, monthlySummary,
+  profitAndLoss, cashFlowStatement, monthlySummary,
   revenueByCategory, expenseByCategory, filterEntries, availableYears,
   type PeriodFilter,
 } from './reportsCalc.ts';
 import { runningBalanceMap, founderEquity } from './ledgerCalc.ts';
 import {
-  periodFilterHTML, categoryTableHTML, summaryCard, monthLabel,
+  periodFilterHTML, categoryTableHTML, summaryCard, monthLabel, MONTH_NAMES,
 } from './templates/reports.ts';
+import { businessPL, monthlyBusinessPL, monthRange, projectGrossProfit, type PLData } from './businessPL.ts';
+import { EXPENSE_CATEGORY_OPTIONS, OTHER_INCOME_CATEGORIES } from './plCategories.ts';
+import { plTableHTML, plExportRows, type PLColumn } from './templates/businessPL.ts';
+import { calendarDay } from './arCalc.ts';
 
-type ReportType = 'pl' | 'cashflow' | 'revenue' | 'expense' | 'project' | 'founder' | 'bank' | 'summary';
+type ReportType = 'pl' | 'plcash' | 'cashflow' | 'revenue' | 'expense' | 'project' | 'founder' | 'bank' | 'summary';
 
 const REPORT_TYPES: ReadonlyArray<{ value: ReportType; label: string }> = [
-  { value: 'pl',       label: 'Profit & Loss' },
+  { value: 'pl',       label: 'Profit & Loss (business)' },
+  { value: 'plcash',   label: 'Profit & Loss (cash)' },
   { value: 'cashflow', label: 'Cash Flow Statement' },
   { value: 'revenue',  label: 'Revenue Report' },
   { value: 'expense',  label: 'Expense Report' },
@@ -34,10 +41,50 @@ let _repType: ReportType = 'pl';
 let _repYear: number | null = new Date().getFullYear();
 let _repMonth: number | null = null;
 let _repProject: number | null = null;
+let _repCategory: string | null = null;
 
 const _filter = (): PeriodFilter => ({ year: _repYear, month: _repMonth, projectId: _repProject });
 const _scopeLabel = (): string => `${_repYear ?? 'All years'}${_repYear ? ` · ${monthLabel(_repMonth)}` : ''}`;
 const _reportLabel = (): string => REPORT_TYPES.find(r => r.value === _repType)?.label ?? 'Report';
+const _plData = (): PLData => ({ sobs: _sobs, invoices: _invoices, ledger: _ledger, projects: _projects });
+const ALL_TIME = { from: '0000-01-01', to: '9999-12-31' };
+
+// The date range the year/month filter means, for reports that read billing.
+function _range(): { from: string; to: string } {
+  if (_repYear == null) return ALL_TIME;
+  if (_repMonth != null) return monthRange(_repYear, _repMonth);
+  return { from: `${_repYear}-01-01`, to: `${_repYear}-12-31` };
+}
+
+// Business P&L columns: every month of the year so far plus the year to date;
+// or the chosen month plus the year to that month; or all time.
+function _plColumns(): PLColumn[] {
+  const data = _plData();
+  const filters = { projectId: _repProject, category: _repCategory };
+  if (_repYear == null) return [{ label: 'All time', pl: businessPL(data, { ...ALL_TIME, ...filters }) }];
+  const short = (m: number) => MONTH_NAMES[m - 1].slice(0, 3);
+  if (_repMonth != null) {
+    const month = monthRange(_repYear, _repMonth);
+    return [
+      { label: `${short(_repMonth)} ${_repYear}`, pl: businessPL(data, { ...month, ...filters }) },
+      { label: 'Year to date', pl: businessPL(data, { from: `${_repYear}-01-01`, to: month.to, ...filters }) },
+    ];
+  }
+  const now = new Date();
+  const through = _repYear === now.getFullYear() ? now.getMonth() + 1 : 12;
+  const r = monthlyBusinessPL(data, _repYear, through, filters);
+  return [...r.months.map(m => ({ label: short(m.month), pl: m.pl })), { label: `${_repYear} YTD`, pl: r.ytd }];
+}
+
+// Years with any ledger entry or billing, for the year filter.
+function _reportYears(): number[] {
+  const years = new Set(availableYears(_ledger));
+  for (const s of _sobs) {
+    const y = Number((calendarDay(s.issue_date) ?? '').slice(0, 4));
+    if (y) years.add(y);
+  }
+  return [...years].sort((a, b) => b - a);
+}
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
@@ -60,17 +107,27 @@ export function renderReports(): void {
       ${exportBtns}
     </div>
     ${periodFilterHTML({
-      years: availableYears(_ledger),
+      years: _reportYears(),
       year: _repYear, month: _repMonth, projectId: _repProject,
       projects: _projects, onChange: 'setReportFilter',
-      showProject: _repType === 'pl' || _repType === 'revenue' || _repType === 'expense' || _repType === 'summary',
+      showProject: ['pl', 'plcash', 'revenue', 'expense', 'summary'].includes(_repType),
+      extra: _repType === 'pl' ? _categorySelectHTML() : '',
     })}
     <div id="rep-body">${_reportBodyHTML()}</div>`;
 }
 
+function _categorySelectHTML(): string {
+  const cats = [...EXPENSE_CATEGORY_OPTIONS, ...OTHER_INCOME_CATEGORIES];
+  return `<select class="form-input" id="rep-category" onchange="setReportFilter()" style="width:190px" title="Narrow the cost lines to one category">
+    <option value=""${_repCategory == null ? ' selected' : ''}>All categories</option>
+    ${cats.map(c => `<option${_repCategory === c ? ' selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+  </select>`;
+}
+
 function _reportBodyHTML(): string {
   switch (_repType) {
-    case 'pl':       return _plHTML();
+    case 'pl':       return _businessPLHTML();
+    case 'plcash':   return _plHTML();
     case 'cashflow': return _cashflowHTML();
     case 'revenue':  return _categoryReportHTML('revenue');
     case 'expense':  return _categoryReportHTML('expense');
@@ -83,6 +140,25 @@ function _reportBodyHTML(): string {
 
 function _twoCol(a: string, b: string): string {
   return `<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">${a}${b}</div>`;
+}
+
+function _businessPLHTML(): string {
+  const columns = _plColumns();
+  const pl = columns[columns.length - 1].pl;
+  const margin = pl.grossMarginPct == null ? 'No revenue billed' : `${pl.grossMarginPct.toFixed(1)}% gross margin`;
+  return `
+    <div class="finance-stat-grid" style="margin-bottom:12px">
+      ${summaryCard('Revenue (billed)', pl.totalRevenue, { color: 'var(--green)', sub: columns[columns.length - 1].label })}
+      ${summaryCard('Gross Profit', pl.grossProfit, { sub: margin })}
+      ${summaryCard('Net Operating Profit', pl.netOperatingProfit, { color: pl.netOperatingProfit >= 0 ? 'var(--green)' : 'var(--red)' })}
+      ${summaryCard('Net Profit', pl.netProfit, { color: pl.netProfit >= 0 ? 'var(--green)' : 'var(--red)' })}
+    </div>
+    <div style="font-size:11px;color:var(--ink-3);margin-bottom:10px;line-height:1.6">
+      Revenue is what was <strong>billed</strong>: statements sent and invoices issued, by issue date. Costs are expenses
+      <strong>paid</strong>, from the Cash Ledger. Founder money, transfers and adjustments are never included.
+      Cash actually collected is shown at the bottom, outside the P&amp;L.
+    </div>
+    ${plTableHTML(columns)}`;
 }
 
 function _plHTML(): string {
@@ -135,19 +211,25 @@ function _categoryReportHTML(kind: 'revenue' | 'expense'): string {
 }
 
 function _projectHTML(): string {
-  const rows = projectProfitability(_ledger, _projects, _filter());
+  const rows = projectGrossProfit(_plData(), _range());
+  const pct = (x: number | null) => (x == null ? '—' : `${x.toFixed(1)}%`);
   const body = rows.length
     ? rows.map(r => `<tr>
         <td style="font-weight:500;color:var(--ink)">${escapeHtml(r.name)}</td>
         <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(r.code)}</td>
-        <td class="amount-cell" style="color:var(--green)">${formatCurrency(r.revenue)}</td>
-        <td class="amount-cell" style="color:var(--red)">${formatCurrency(r.expenses)}</td>
-        <td class="amount-cell" style="font-weight:600;color:${r.net >= 0 ? 'var(--green)' : 'var(--red)'}">${formatCurrency(r.net)}</td>
+        <td class="amount-cell">${formatCurrency(r.billed)}</td>
+        <td class="amount-cell" style="color:var(--red)">${formatCurrency(r.directCosts)}</td>
+        <td class="amount-cell" style="font-weight:600;color:${r.grossProfit >= 0 ? 'var(--green)' : 'var(--red)'}">${formatCurrency(r.grossProfit)}</td>
+        <td class="amount-cell">${pct(r.marginPct)}</td>
+        <td class="amount-cell" style="color:var(--ink-3)">${formatCurrency(r.collected)}</td>
       </tr>`).join('')
-    : `<tr><td colspan="5"><div class="empty-state">No project transactions yet</div></td></tr>`;
-  return `<div style="border:1px solid var(--ink-4);overflow-x:auto">
+    : `<tr><td colspan="7"><div class="empty-state">No billing or project costs in this period</div></td></tr>`;
+  return `<div style="font-size:11px;color:var(--ink-3);margin-bottom:10px">
+      Billed revenue less direct costs tagged to each project. A cost only counts for a project when it is tagged to it.
+    </div>
+    <div style="border:1px solid var(--ink-4);overflow-x:auto">
     <table class="ledger-table">
-      <thead><tr><th>Project</th><th>Code</th><th>Revenue</th><th>Expenses</th><th>Net Profit</th></tr></thead>
+      <thead><tr><th>Project</th><th>Code</th><th>Billed</th><th>Direct Costs</th><th>Gross Profit</th><th>Margin</th><th>Collected</th></tr></thead>
       <tbody>${body}</tbody>
     </table>
   </div>`;
@@ -228,9 +310,11 @@ export function setReportFilter(): void {
   const yearVal = (document.getElementById('rep-year') as HTMLSelectElement | null)?.value ?? '';
   const monthVal = (document.getElementById('rep-month') as HTMLSelectElement | null)?.value ?? '';
   const projVal = (document.getElementById('rep-project') as HTMLSelectElement | null)?.value ?? '';
+  const catEl = document.getElementById('rep-category') as HTMLSelectElement | null;
   _repYear = yearVal ? Number(yearVal) : null;
   _repMonth = monthVal ? Number(monthVal) : null;
   _repProject = projVal ? Number(projVal) : null;
+  if (catEl) _repCategory = catEl.value || null;
   renderReports();
 }
 
@@ -241,6 +325,10 @@ function _csvRows(): (string | number)[][] {
   const f = _filter();
   switch (_repType) {
     case 'pl': {
+      rows.push(...plExportRows(_plColumns()));
+      break;
+    }
+    case 'plcash': {
       const pl = profitAndLoss(_ledger, f);
       rows.push(['REVENUE', '']);
       pl.revenue.forEach(r => rows.push([r.category, r.amount]));
@@ -277,9 +365,10 @@ function _csvRows(): (string | number)[][] {
       break;
     }
     case 'project': {
-      rows.push(['Project', 'Code', 'Revenue', 'Expenses', 'Net Profit']);
-      projectProfitability(_ledger, _projects, f).forEach(r =>
-        rows.push([r.name, r.code, r.revenue, r.expenses, r.net]));
+      rows.push(['Project', 'Code', 'Billed', 'Direct Costs', 'Gross Profit', 'Margin %', 'Collected']);
+      projectGrossProfit(_plData(), _range()).forEach(r =>
+        rows.push([r.name, r.code, r.billed, r.directCosts, r.grossProfit,
+          r.marginPct == null ? '' : `${r.marginPct.toFixed(1)}%`, r.collected]));
       break;
     }
     case 'founder': {
