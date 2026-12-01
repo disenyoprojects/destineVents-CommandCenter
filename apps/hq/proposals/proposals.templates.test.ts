@@ -65,3 +65,10 @@ describe('proposalRowHTML actions', () => {
     expect(proposalTableHTML([])).toContain('No proposals yet');
   });
 });
+
+describe('proposalRowHTML — Gmail follow-up', () => {
+  it('offers a Gmail follow-up only on a sent quotation', () => {
+    expect(proposalRowHTML(proposal({ status: 'Sent' }), [])).toContain('emailQuotationFollowUp(');
+    expect(proposalRowHTML(proposal({ status: 'Draft' }), [])).not.toContain('emailQuotationFollowUp(');
+  });
+});

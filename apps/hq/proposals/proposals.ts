@@ -23,6 +23,7 @@ import {
   proposalTableHTML, proposalFormHTML, proposalWinRateHTML, proposalValueSummaryHTML,
   quoLineRowHTML,
 } from './proposals.templates.ts';
+import { openEmailCompose } from '@hq/google/google.ts';
 
 const gEl  = (id: string) => document.getElementById(id)!;
 
@@ -257,6 +258,23 @@ export function sendQuotationEmail(id: number) {
         loadProposals();
       }
     },
+  });
+}
+
+// A sales follow-up for a quotation already sent, through the company Gmail
+// (handover §13.5): compose from the template, review, then send. Logged
+// against the quotation and its client.
+export async function emailQuotationFollowUp(id: number) {
+  const p = _proposals.find(x => x.id === id);
+  if (!p) return;
+  const client = _clients.find(c => c.name.trim().toLowerCase() === (p.client ?? '').trim().toLowerCase());
+  await openEmailCompose({
+    to: client?.email ?? '',
+    about: `Quotation: ${p.quo_number ?? p.name}${p.client ? ` · ${p.client}` : ''}`,
+    template: 'sales_followup',
+    context: { contactName: client?.contact, quotationNumber: p.quo_number, quotationName: p.name },
+    clientId: client?.id ?? null,
+    proposalId: p.id,
   });
 }
 

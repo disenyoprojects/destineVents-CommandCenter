@@ -18,7 +18,7 @@ import { runningBalanceMap, founderEquity } from './ledgerCalc.ts';
 import {
   periodFilterHTML, categoryTableHTML, summaryCard, monthLabel, MONTH_NAMES,
 } from './templates/reports.ts';
-import { businessPL, monthlyBusinessPL, monthRange, projectGrossProfit, type PLData } from './businessPL.ts';
+import { businessPL, monthlyBusinessPL, monthRange, projectGrossProfit, clientGrossProfit, type PLData } from './businessPL.ts';
 import { EXPENSE_CATEGORY_OPTIONS, OTHER_INCOME_CATEGORIES } from './plCategories.ts';
 import { plTableHTML, plExportRows, type PLColumn } from './templates/businessPL.ts';
 import { calendarDay } from './arCalc.ts';
@@ -267,6 +267,30 @@ function _projectHTML(): string {
       <thead><tr><th>Project</th><th>Code</th><th>Billed</th><th>Direct Costs</th><th>Gross Profit</th><th>Margin</th><th>Collected</th></tr></thead>
       <tbody>${body}</tbody>
     </table>
+  </div>
+  ${_clientProfitHTML(rows)}`;
+}
+
+// The same figures per client, so clients are compared by what they
+// contribute rather than by sales alone (handover §7).
+function _clientProfitHTML(rows: ReturnType<typeof projectGrossProfit>): string {
+  const clients = clientGrossProfit(rows, _projects);
+  if (!clients.length) return '';
+  const pct = (x: number | null) => (x == null ? '—' : `${x.toFixed(1)}%`);
+  return `<div class="card-title" style="margin:20px 0 8px">By client</div>
+    <div style="border:1px solid var(--ink-4);overflow-x:auto">
+    <table class="ledger-table">
+      <thead><tr><th>Client</th><th>Projects</th><th>Billed</th><th>Direct Costs</th><th>Gross Profit</th><th>Margin</th><th>Collected</th></tr></thead>
+      <tbody>${clients.map(c => `<tr>
+        <td style="font-weight:500;color:var(--ink)">${escapeHtml(c.client)}</td>
+        <td class="amount-cell">${c.projects}</td>
+        <td class="amount-cell">${formatCurrency(c.billed)}</td>
+        <td class="amount-cell" style="color:var(--red)">${formatCurrency(c.directCosts)}</td>
+        <td class="amount-cell" style="font-weight:600;color:${c.grossProfit >= 0 ? 'var(--green)' : 'var(--red)'}">${formatCurrency(c.grossProfit)}</td>
+        <td class="amount-cell">${pct(c.marginPct)}</td>
+        <td class="amount-cell" style="color:var(--ink-3)">${formatCurrency(c.collected)}</td>
+      </tr>`).join('')}</tbody>
+    </table>
   </div>`;
 }
 
@@ -404,9 +428,14 @@ function _csvRows(): (string | number)[][] {
     }
     case 'project': {
       rows.push(['Project', 'Code', 'Billed', 'Direct Costs', 'Gross Profit', 'Margin %', 'Collected']);
-      projectGrossProfit(_plData(), _range()).forEach(r =>
+      const projectRows = projectGrossProfit(_plData(), _range());
+      projectRows.forEach(r =>
         rows.push([r.name, r.code, r.billed, r.directCosts, r.grossProfit,
           r.marginPct == null ? '' : `${r.marginPct.toFixed(1)}%`, r.collected]));
+      rows.push([], ['BY CLIENT'], ['Client', 'Projects', 'Billed', 'Direct Costs', 'Gross Profit', 'Margin %', 'Collected']);
+      clientGrossProfit(projectRows, _projects).forEach(c =>
+        rows.push([c.client, c.projects, c.billed, c.directCosts, c.grossProfit,
+          c.marginPct == null ? '' : `${c.marginPct.toFixed(1)}%`, c.collected]));
       break;
     }
     case 'founder': {

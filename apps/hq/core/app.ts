@@ -23,7 +23,7 @@ import {
 } from '../clients/clients.ts';
 import {
   loadProposals, openAddProposal, openEditProposal, handleDeleteProposal,
-  printQuotation, addQuoRow, recalcQuo, sendQuotationEmail, markQuotationSent,
+  printQuotation, addQuoRow, recalcQuo, sendQuotationEmail, markQuotationSent, emailQuotationFollowUp,
 } from '../proposals/proposals.ts';
 import { openDocActivityLog } from '@shared/documents/activityLogUI.ts';
 import {
@@ -508,7 +508,7 @@ declare global {
     openAddProposal: typeof openAddProposal; openEditProposal: typeof openEditProposal;
     handleDeleteProposal: typeof handleDeleteProposal;
     printQuotation: typeof printQuotation; addQuoRow: typeof addQuoRow; recalcQuo: typeof recalcQuo;
-    sendQuotationEmail: typeof sendQuotationEmail; markQuotationSent: typeof markQuotationSent;
+    sendQuotationEmail: typeof sendQuotationEmail; markQuotationSent: typeof markQuotationSent; emailQuotationFollowUp: typeof emailQuotationFollowUp;
     openDocActivityLog: typeof openDocActivityLog;
     openAddProject: typeof openAddProject; openEditProject: typeof openEditProject;
     handleDeleteProject: typeof handleDeleteProject; convertProposalToProject: typeof convertProposalToProject;
@@ -624,7 +624,7 @@ Object.assign(window, {
   openAddClient, openEditClient, handleDeleteClient, openClientDetail, setClientStageFilter, emailClient,
   // Proposals
   openAddProposal, openEditProposal, handleDeleteProposal,
-  printQuotation, addQuoRow, recalcQuo, sendQuotationEmail, markQuotationSent,
+  printQuotation, addQuoRow, recalcQuo, sendQuotationEmail, markQuotationSent, emailQuotationFollowUp,
   openDocActivityLog,
   // Partners
   openAddPartner, openEditPartner, handleDeletePartner,

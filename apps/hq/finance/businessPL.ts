@@ -257,6 +257,39 @@ export function projectGrossProfit(data: PLData, f: Pick<PLFilter, 'from' | 'to'
     .sort((a, b) => b.grossProfit - a.grossProfit);
 }
 
+export interface ClientGrossProfit {
+  client: string;
+  projects: number;
+  billed: number;
+  directCosts: number;
+  grossProfit: number;
+  marginPct: number | null;
+  collected: number;
+}
+
+// The same figures added up per client (handover §7: compare clients by
+// contribution, not just sales). A project's client is its own client field;
+// spelling differences in case or spacing are treated as one client.
+export function clientGrossProfit(rows: ProjectGrossProfit[], projects: Project[]): ClientGrossProfit[] {
+  const byKey = new Map<string, ClientGrossProfit>();
+  for (const r of rows) {
+    const name = projects.find(p => p.id === r.projectId)?.client?.trim() || 'No client';
+    const key = name.toLowerCase().replace(/\s+/g, ' ');
+    const cur = byKey.get(key) ?? { client: name, projects: 0, billed: 0, directCosts: 0, grossProfit: 0, marginPct: null, collected: 0 };
+    byKey.set(key, {
+      ...cur,
+      projects: cur.projects + 1,
+      billed: cur.billed + r.billed,
+      directCosts: cur.directCosts + r.directCosts,
+      grossProfit: cur.grossProfit + r.grossProfit,
+      collected: cur.collected + r.collected,
+    });
+  }
+  return [...byKey.values()]
+    .map(c => ({ ...c, marginPct: c.billed > 0 ? (c.grossProfit / c.billed) * 100 : null }))
+    .sort((a, b) => b.grossProfit - a.grossProfit);
+}
+
 export interface ProjectBilling {
   projectId: number | null;
   name: string;

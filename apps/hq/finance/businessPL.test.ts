@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
 import {
-  billedRevenueItems, businessPL, monthlyBusinessPL, projectGrossProfit, projectBilling, type PLData,
+  billedRevenueItems, businessPL, monthlyBusinessPL, projectGrossProfit, projectBilling, clientGrossProfit, type PLData,
 } from './businessPL.ts';
 
 const sob = (over: Partial<SOB>) => ({
@@ -195,6 +195,25 @@ describe('projectBilling — billed, collected and still owed per project', () =
     expect(rows).toEqual([
       { projectId: 10, name: 'Website', billed: 50000, collected: 20000, outstanding: 30000 },
       { projectId: 11, name: 'Booking app', billed: 8000, collected: 0, outstanding: 8000 },
+    ]);
+  });
+});
+
+describe('clientGrossProfit — which clients really make money', () => {
+  it('adds up each client\'s projects, treating spelling of case and spaces as one client', () => {
+    const clientProjects = [
+      { id: 10, name: 'Website', client: 'Acme Corp' },
+      { id: 11, name: 'App', client: ' acme  corp ' },
+      { id: 12, name: 'Event', client: 'Bloom' },
+      { id: 13, name: 'Internal', client: null },
+    ] as unknown as Project[];
+    const row = (projectId: number, billed: number, directCosts: number, collected = 0) =>
+      ({ projectId, name: '', code: '', billed, directCosts, grossProfit: billed - directCosts, marginPct: null, collected });
+    const rows = clientGrossProfit([row(10, 50000, 10000, 20000), row(11, 20000, 5000), row(12, 30000, 33000), row(13, 0, 2000)], clientProjects);
+    expect(rows).toEqual([
+      { client: 'Acme Corp', projects: 2, billed: 70000, directCosts: 15000, grossProfit: 55000, marginPct: (55000 / 70000) * 100, collected: 20000 },
+      { client: 'No client', projects: 1, billed: 0, directCosts: 2000, grossProfit: -2000, marginPct: null, collected: 0 },
+      { client: 'Bloom', projects: 1, billed: 30000, directCosts: 33000, grossProfit: -3000, marginPct: -10, collected: 0 },
     ]);
   });
 });

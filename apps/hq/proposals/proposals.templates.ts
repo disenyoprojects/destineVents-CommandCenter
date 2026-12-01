@@ -52,6 +52,7 @@ export function proposalRowHTML(p: Proposal, projects: Project[] = []): string {
           ${actionMenuHTML(`
             <button role="menuitem" onclick="printQuotation(${p.id})">PDF</button>
             <button role="menuitem" onclick="sendQuotationEmail(${p.id})">Email</button>
+            ${p.status === 'Sent' ? `<button role="menuitem" onclick="emailQuotationFollowUp(${p.id})">Follow up (Gmail)</button>` : ''}
             <button role="menuitem" onclick="openEditProposal(${p.id})">Edit</button>
             <button role="menuitem" onclick="openDocActivityLog('quotation',${p.id},${jsArg(p.quo_number ?? String(p.id))})">Activity Log</button>
             <div class="action-menu-sep"></div>
