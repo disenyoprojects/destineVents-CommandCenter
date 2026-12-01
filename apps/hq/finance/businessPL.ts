@@ -1,0 +1,237 @@
+// The business-performance P&L the founder asked for (25 Nov 2026). Pure and
+// DOM-free; unit-tested in businessPL.test.ts.
+//
+//   Revenue (billed)             statements of billing sent + invoices issued
+//                                without a statement, by issue date
+// − Direct project costs         from the Cash Ledger (plCategories.ts)
+// = Gross profit                 (and gross margin %)
+// − Operating expenses
+// = Net operating profit
+// ± Other income / expenses
+// = Net profit
+//
+// Revenue counts when it is billed; costs count when they are paid (the Cash
+// Ledger is where every expense lands, once). Cash actually collected is
+// reported beside the P&L, never inside it — the founder wants business
+// performance and money received kept apart. The cash-basis P&L in
+// reportsCalc.ts stays as the second view.
+import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
+import { calendarDay } from './arCalc.ts';
+import { isBilledSOB, isCoveredBySOB } from './collectionsCalc.ts';
+import { plSection, type PLSection } from './plCategories.ts';
+
+export interface PLData {
+  sobs: SOB[];
+  invoices: Invoice[];
+  ledger: CashLedgerEntry[];
+  projects: Project[];
+}
+
+export interface PLFilter {
+  from: string;              // YYYY-MM-DD, inclusive
+  to: string;                // YYYY-MM-DD, inclusive
+  projectId: number | null;  // one project's billing and costs only
+  category: string | null;   // narrows the cost / other lines; revenue is unaffected
+}
+
+export interface PLLine {
+  label: string;
+  amount: number;
+}
+
+export interface PLStatement {
+  revenue: PLLine[];
+  totalRevenue: number;
+  directCosts: PLLine[];
+  totalDirectCosts: number;
+  grossProfit: number;
+  grossMarginPct: number | null;
+  operatingExpenses: PLLine[];
+  totalOperatingExpenses: number;
+  netOperatingProfit: number;
+  otherIncome: PLLine[];
+  totalOtherIncome: number;
+  otherExpenses: PLLine[];
+  totalOtherExpenses: number;
+  netProfit: number;
+  cashCollected: number;     // client payments received in the period — beside, not in, the P&L
+}
+
+export interface BilledItem {
+  date: string;
+  amount: number;
+  projectId: number | null;
+  source: string;
+}
+
+const CLOSED_INVOICE = ['Draft', 'Cancelled'];
+
+// Every billed amount with the date it was billed. A receipt that collects
+// against a billed statement is already inside that statement, so only
+// invoices raised on their own are added. Undated items can't be placed in a
+// month and are left out.
+export function billedRevenueItems(sobs: SOB[], invoices: Invoice[]): BilledItem[] {
+  const fromSOBs = sobs
+    .filter(isBilledSOB)
+    .map(s => ({ date: calendarDay(s.issue_date), amount: Number(s.total_amount) || 0, projectId: s.project_id ?? null, source: s.sob_num }));
+  const fromInvoices = invoices
+    .filter(i => !i.archived_at && !CLOSED_INVOICE.includes(i.status) && !isCoveredBySOB(i, sobs))
+    .map(i => ({ date: calendarDay(i.date), amount: Number(i.amount) || 0, projectId: i.project_id ?? null, source: i.or_num }));
+  return [...fromSOBs, ...fromInvoices].filter((x): x is BilledItem => x.date !== null);
+}
+
+const inRange = (day: string | null, f: PLFilter) => !!day && day >= f.from && day <= f.to;
+
+function sumLines(map: Map<string, number>): PLLine[] {
+  return [...map.entries()]
+    .map(([label, amount]) => ({ label, amount }))
+    .filter(l => l.amount !== 0)
+    .sort((a, b) => b.amount - a.amount);
+}
+
+const total = (lines: PLLine[]) => lines.reduce((s, l) => s + l.amount, 0);
+
+export function businessPL(data: PLData, f: PLFilter): PLStatement {
+  const projectName = (id: number | null) =>
+    id == null ? 'No project' : data.projects.find(p => p.id === id)?.name ?? `Project ${id}`;
+
+  // Revenue, by project.
+  const revenueMap = new Map<string, number>();
+  for (const item of billedRevenueItems(data.sobs, data.invoices)) {
+    if (!inRange(item.date, f)) continue;
+    if (f.projectId != null && item.projectId !== f.projectId) continue;
+    const label = projectName(item.projectId);
+    revenueMap.set(label, (revenueMap.get(label) ?? 0) + item.amount);
+  }
+
+  // Costs and other income/expenses, by category, from the ledger.
+  const sections: Record<Exclude<PLSection, 'revenue' | 'excluded'>, Map<string, number>> = {
+    direct: new Map(), operating: new Map(), other_income: new Map(), other_expense: new Map(),
+  };
+  let cashCollected = 0;
+  for (const e of data.ledger) {
+    const day = calendarDay(e.txn_date);
+    if (!inRange(day, f)) continue;
+    if (f.projectId != null && e.project_id !== f.projectId) continue;
+    const label = e.category || 'Uncategorized';
+
+    const cashIn = Number(e.cash_in) || 0;
+    if (cashIn > 0) {
+      const section = plSection(e.category, 'in', e.project_id ?? null);
+      if (section === 'revenue') cashCollected += cashIn;
+      else if (section === 'other_income' && (f.category == null || f.category === label)) {
+        sections.other_income.set(label, (sections.other_income.get(label) ?? 0) + cashIn);
+      }
+    }
+
+    const cashOut = Number(e.cash_out) || 0;
+    if (cashOut > 0 && (f.category == null || f.category === label)) {
+      const section = plSection(e.category, 'out', e.project_id ?? null);
+      if (section !== 'excluded' && section !== 'revenue' && section !== 'other_income') {
+        sections[section].set(label, (sections[section].get(label) ?? 0) + cashOut);
+      }
+    }
+  }
+
+  const revenue = sumLines(revenueMap);
+  const directCosts = sumLines(sections.direct);
+  const operatingExpenses = sumLines(sections.operating);
+  const otherIncome = sumLines(sections.other_income);
+  const otherExpenses = sumLines(sections.other_expense);
+
+  const totalRevenue = total(revenue);
+  const totalDirectCosts = total(directCosts);
+  const totalOperatingExpenses = total(operatingExpenses);
+  const totalOtherIncome = total(otherIncome);
+  const totalOtherExpenses = total(otherExpenses);
+  const grossProfit = totalRevenue - totalDirectCosts;
+  const netOperatingProfit = grossProfit - totalOperatingExpenses;
+
+  return {
+    revenue, totalRevenue,
+    directCosts, totalDirectCosts,
+    grossProfit,
+    grossMarginPct: totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : null,
+    operatingExpenses, totalOperatingExpenses,
+    netOperatingProfit,
+    otherIncome, totalOtherIncome,
+    otherExpenses, totalOtherExpenses,
+    netProfit: netOperatingProfit + totalOtherIncome - totalOtherExpenses,
+    cashCollected,
+  };
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const lastDay = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+export function monthRange(year: number, month: number): { from: string; to: string } {
+  return { from: `${year}-${pad(month)}-01`, to: `${year}-${pad(month)}-${pad(lastDay(year, month))}` };
+}
+
+// One P&L per month from January to `throughMonth`, and the year to date.
+export function monthlyBusinessPL(
+  data: PLData,
+  year: number,
+  throughMonth: number,
+  filters: Pick<PLFilter, 'projectId' | 'category'>,
+): { months: { month: number; pl: PLStatement }[]; ytd: PLStatement } {
+  const months = Array.from({ length: throughMonth }, (_, i) => i + 1).map(month => ({
+    month,
+    pl: businessPL(data, { ...monthRange(year, month), ...filters }),
+  }));
+  const ytd = businessPL(data, { from: `${year}-01-01`, to: monthRange(year, throughMonth).to, ...filters });
+  return { months, ytd };
+}
+
+export interface ProjectGrossProfit {
+  projectId: number;
+  name: string;
+  code: string;
+  billed: number;
+  directCosts: number;
+  grossProfit: number;
+  marginPct: number | null;
+  collected: number;
+}
+
+// Billed revenue against direct costs for every project with either in the
+// period, best contributor first — so a big project with thin margins doesn't
+// look better than a small one that pays. Collections are shown alongside.
+export function projectGrossProfit(data: PLData, f: Pick<PLFilter, 'from' | 'to'>): ProjectGrossProfit[] {
+  const range = { ...f, projectId: null, category: null };
+  const rows = new Map<number, { billed: number; directCosts: number; collected: number }>();
+  const row = (id: number) => rows.get(id) ?? { billed: 0, directCosts: 0, collected: 0 };
+
+  for (const item of billedRevenueItems(data.sobs, data.invoices)) {
+    if (item.projectId == null || !inRange(item.date, range)) continue;
+    rows.set(item.projectId, { ...row(item.projectId), billed: row(item.projectId).billed + item.amount });
+  }
+  for (const e of data.ledger) {
+    if (e.project_id == null || !inRange(calendarDay(e.txn_date), range)) continue;
+    if (plSection(e.category, 'out', e.project_id) !== 'direct') continue;
+    rows.set(e.project_id, { ...row(e.project_id), directCosts: row(e.project_id).directCosts + (Number(e.cash_out) || 0) });
+  }
+  for (const i of data.invoices) {
+    if (i.project_id == null || i.status !== 'Paid' || i.archived_at) continue;
+    if (!inRange(calendarDay(i.payment_date ?? i.date), range)) continue;
+    rows.set(i.project_id, { ...row(i.project_id), collected: row(i.project_id).collected + (Number(i.amount) || 0) });
+  }
+
+  return [...rows.entries()]
+    .map(([projectId, v]) => {
+      const project = data.projects.find(p => p.id === projectId);
+      const grossProfit = v.billed - v.directCosts;
+      return {
+        projectId,
+        name: project?.name ?? `Project ${projectId}`,
+        code: project ? (project.code || `P-${project.id}`) : '',
+        billed: v.billed,
+        directCosts: v.directCosts,
+        grossProfit,
+        marginPct: v.billed > 0 ? (grossProfit / v.billed) * 100 : null,
+        collected: v.collected,
+      };
+    })
+    .filter(r => r.billed !== 0 || r.directCosts !== 0 || r.collected !== 0)
+    .sort((a, b) => b.grossProfit - a.grossProfit);
+}
