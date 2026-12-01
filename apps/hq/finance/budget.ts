@@ -4,7 +4,7 @@
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
-import { _budgets, _ledger } from '@hq/core/state.ts';
+import { _budgets, _ledger, _sobs, _invoices, _contracts, _proposals, _projects } from '@hq/core/state.ts';
 import { createBudget, updateBudget, deleteBudget } from './budgetService.ts';
 import { logDocActivity } from '@shared/services/documents/activityLogService.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
@@ -14,6 +14,8 @@ import {
 import { MONTH_NAMES, summaryCard } from './templates/reports.ts';
 import { canManageFinance } from './financePermissions.ts';
 import { loadFinance } from './finance.ts';
+import { REVENUE_TARGET, targetProgress } from './targetCalc.ts';
+import { targetPanelHTML } from './templates/target.ts';
 import type { Budget } from '@shared/types.ts';
 
 const gVal = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
@@ -37,7 +39,8 @@ export function renderBudgetPlanner(): void {
   const container = document.getElementById('ftab-budget');
   if (!container) return;
 
-  const lines = budgetVsActual(_budgets, _ledger, _budYear, _budMonth);
+  // The sales target lives in the same table but is not an expense line.
+  const lines = budgetVsActual(_budgets.filter(b => b.category !== REVENUE_TARGET), _ledger, _budYear, _budMonth);
   const totalBudget = lines.reduce((s, l) => s + l.budget, 0);
   const totalActual = lines.reduce((s, l) => s + l.actual, 0);
   const variance = totalBudget - totalActual;
@@ -65,6 +68,7 @@ export function renderBudgetPlanner(): void {
       <div style="flex:1"></div>
       ${canManageFinance() ? `<button class="btn btn-primary" onclick="openAddBudget()">+ New Budget Line</button>` : ''}
     </div>
+    ${_targetPanel()}
     <div class="finance-stat-grid" style="margin-bottom:16px">
       ${summaryCard('Total Budget', totalBudget)}
       ${summaryCard('Actual Spend', totalActual, { color: 'var(--red)' })}
@@ -76,6 +80,23 @@ export function renderBudgetPlanner(): void {
         <tbody>${rows}</tbody>
       </table>
     </div>`;
+}
+
+function _scopeLabel(): string {
+  return _budMonth == null ? `${_budYear} (whole year)` : `${MONTH_NAMES[_budMonth - 1]} ${_budYear}`;
+}
+
+function _targetPanel(): string {
+  const progress = targetProgress({
+    budgets: _budgets, sobs: _sobs, invoices: _invoices, contracts: _contracts,
+    proposals: _proposals, projects: _projects,
+  }, _budYear, _budMonth);
+  const existing = _findBudget(REVENUE_TARGET);
+  const action = !canManageFinance() ? ''
+    : existing
+      ? `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openEditBudget(${existing.id})">Edit target</button>`
+      : `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openAddBudget(${jsArg(REVENUE_TARGET)})">Set target</button>`;
+  return targetPanelHTML(progress, _scopeLabel(), action);
 }
 
 // Only budgeted categories can be edited/deleted; unbudgeted (actual-only) rows
@@ -96,12 +117,14 @@ function _findBudget(category: string): Budget | undefined {
 }
 
 function _budgetFormHTML(b: Partial<Budget>): string {
-  const catOpts = EXPENSE_CATEGORIES.map(c => `<option${c === b.category ? ' selected' : ''}>${c}</option>`).join('');
-  const scope = _budMonth == null ? `${_budYear} (whole year)` : `${MONTH_NAMES[_budMonth - 1]} ${_budYear}`;
+  const catOpts = [REVENUE_TARGET, ...EXPENSE_CATEGORIES]
+    .map(c => `<option${c === b.category ? ' selected' : ''}>${c}</option>`).join('');
+  const scope = _scopeLabel();
   return `<div class="form-grid">
     <div class="form-group full"><div style="font-size:11px;color:var(--ink-3)">Budget for <strong>${scope}</strong></div></div>
     <div class="form-group"><div class="form-label">Category *</div><select class="form-input" id="bud-category">${catOpts}</select></div>
     <div class="form-group"><div class="form-label">Budget Amount (₱) *</div><input class="form-input" id="bud-amount" type="number" min="0" step="0.01" value="${b.amount ?? 0}"/></div>
+    <div class="form-group full" style="font-size:10.5px;color:var(--ink-3)">"${REVENUE_TARGET}" is the sales target: set it for the whole year (split evenly by month) or for one month.</div>
     <div class="form-group full"><div class="form-label">Notes</div><input class="form-input" id="bud-notes" value="${escapeHtml(b.notes ?? '')}" placeholder="Optional"/></div>
   </div>`;
 }

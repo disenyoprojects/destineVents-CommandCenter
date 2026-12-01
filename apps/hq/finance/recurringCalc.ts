@@ -82,20 +82,26 @@ function contractSOBs(c: Contract, sobs: SOB[]): SOB[] {
   return sobs.filter(s => s.contract_id === c.id && !s.archived_at);
 }
 
+// Months of a live retainer that have no statement yet, past and future —
+// what is contracted but not billed. Empty once the contract has ended.
+export function unbilledMonths(c: Contract, sobs: SOB[]): RetainerMonth[] {
+  if (!LIVE_STATUSES.includes(c.status)) return [];
+  const taken = new Set(contractSOBs(c, sobs).filter(s => !VOID_STATUSES.includes(s.status))
+    .map(s => (s.billing_month ?? '').slice(0, 7)));
+  return retainerSchedule(c).filter(m => !taken.has(m.month.slice(0, 7)));
+}
+
 export function retainerStatus(c: Contract, sobs: SOB[], invoices: Invoice[], today: string): RetainerStatus {
   const schedule   = retainerSchedule(c);
   const term       = schedule.length;
   const monthlyFee = c.monthly_fee ?? 0;
-  const mine       = contractSOBs(c, sobs);
-  const billed     = mine.filter(isBilledSOB);
-  const taken      = new Set(mine.filter(s => !VOID_STATUSES.includes(s.status))
-    .map(s => (s.billing_month ?? '').slice(0, 7)));
+  const billed     = contractSOBs(c, sobs).filter(isBilledSOB);
 
   const billedToDate    = billed.reduce((s, x) => s + (x.total_amount || 0), 0);
   const collectedToDate = billed.reduce((s, x) => s + sobCollected(x, invoices), 0);
   const thisMonth       = `${today.slice(0, 7)}-01`;
   const live            = LIVE_STATUSES.includes(c.status);
-  const unbilled        = live ? schedule.filter(m => !taken.has(m.month.slice(0, 7))) : [];
+  const unbilled        = unbilledMonths(c, sobs);
   const nextToBill      = unbilled[0] ?? null;
 
   return {

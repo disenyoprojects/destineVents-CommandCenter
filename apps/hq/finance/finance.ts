@@ -8,6 +8,7 @@ import {
 } from '@hq/finance/financeService.ts';
 import { fetchSOBs } from '@hq/finance/sobService.ts';
 import { fetchContracts } from '@shared/services/documents/contractService.ts';
+import { fetchProposals } from '@hq/proposals/proposalService.ts';
 import { fetchClients } from '@hq/clients/clientService.ts';
 import { fetchProjects } from '@hq/projects/projectService.ts';
 import { fetchPartners } from '@hq/partners/partnerService.ts';
@@ -21,7 +22,7 @@ import {
   _accounts, _ledger, _founderCapital,
   setClients, setProjects, setPartners, setInvoices, setBills,
   setPayroll, setBirFilings, setSOBs, setPOs,
-  setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview, setContracts,
+  setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview, setContracts, setProposals,
 } from '@hq/core/state.ts';
 import { cashPosition, founderEquity, INTERNAL_CATEGORIES } from './ledgerCalc.ts';
 import { monthlySummary, expenseByCategory, revenueByCategory, filterEntries } from './reportsCalc.ts';
@@ -143,7 +144,7 @@ export {
 const gEl = (id: string) => document.getElementById(id)!;
 
 export async function loadFinance() {
-  const [inv, bil, pay, bir, clients, projs, parts, sobs, pos, accts, ledger, founder, budgets, attachments, toReview, contracts] = await Promise.all([
+  const [inv, bil, pay, bir, clients, projs, parts, sobs, pos, accts, ledger, founder, budgets, attachments, toReview, contracts, proposals] = await Promise.all([
     fetchInvoices(),
     fetchBills(),
     fetchPayrollRuns(),
@@ -160,6 +161,7 @@ export async function loadFinance() {
     fetchAttachments(),
     fetchPaymentsToReview(),
     fetchContracts(),
+    fetchProposals(),
   ]);
   setClients(clients || []);
   setProjects(projs || []);
@@ -177,6 +179,7 @@ export async function loadFinance() {
   setAttachments(attachments || []);
   setPaymentsToReview(toReview || []);
   setContracts(contracts || []);
+  setProposals(proposals || []);
   renderFinanceOverview(_invoices, _bills);
   renderReceivablesDashboard();
   renderARPipeline();
