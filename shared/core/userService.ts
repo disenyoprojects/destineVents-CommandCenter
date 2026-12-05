@@ -130,3 +130,17 @@ export async function updateUserRole(id: string, role: UserRole): Promise<boolea
   }
   return true;
 }
+
+/**
+ * Lets an HQ user send email from HQ through the company Gmail, or stops them
+ * (founder's decision, 25 Nov: admin and specifically authorised users). Only
+ * an admin can change it — the database refuses anyone else (migration 027).
+ */
+export async function setUserCanSendEmail(id: string, allowed: boolean): Promise<boolean> {
+  const { error } = await sb.from('intern_users').update({ can_send_email: allowed }).eq('id', id);
+  if (error) {
+    logger.error('setUserCanSendEmail', error.message, error);
+    return false;
+  }
+  return true;
+}

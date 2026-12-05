@@ -33,9 +33,10 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 
 // HQ nav pages each role can access (admin sees everything)
 export const HQ_ALLOWED_PAGES: Partial<Record<UserRole, string[]>> = {
-  finance_officer:     ['dashboard', 'finance', 'projects', 'clients'],
+  // Meetings: each person sees and manages the meetings they own (25 Nov).
+  finance_officer:     ['dashboard', 'finance', 'projects', 'clients', 'meetings'],
   external_accountant: ['finance'],
-  team_staff:          ['projects', 'clients', 'documents'],
+  team_staff:          ['projects', 'clients', 'documents', 'meetings'],
   // Contracted external workers: the work they deliver, but no client list and
   // nothing financial.
   freelancer:          ['projects', 'documents'],

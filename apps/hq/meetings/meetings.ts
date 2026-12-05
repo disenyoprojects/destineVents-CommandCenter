@@ -1,5 +1,5 @@
 import type { InternUser, Meeting, MeetingParticipant } from '@shared/types';
-import { _meetings, setMeetings, _clients, setClients, _proposals, setProposals } from '@hq/core/state.ts';
+import { _meetings, setMeetings, _clients, setClients, _proposals, setProposals, _userRole } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
@@ -22,7 +22,7 @@ import {
 } from './meetingCalc.ts';
 
 import {
-  loadGoogleStatus, syncMeeting, canUseGoogle, isCalendarConnected, openEmailCompose,
+  loadGoogleStatus, syncMeeting, canSyncMeeting, canSendEmail, currentUser, isCalendarConnected, openEmailCompose,
 } from '@hq/google/google.ts';
 
 export { fetchMeetingsByClient, clientMeetingTimelineHTML, getCrmStageLabel };
@@ -133,7 +133,7 @@ function _renderUpcoming(): void {
     <div style="overflow-x:auto">
       <table class="ledger-table">${TABLE_HEAD}
         <tbody>${upcoming.length
-          ? meetingTableHTML(upcoming, _clients, canUseGoogle())
+          ? meetingTableHTML(upcoming, _clients, _actions())
           : `<tr><td colspan="8"><div class="empty-state" style="padding:32px;text-align:center;color:var(--ink-3)">Nothing scheduled ahead.</div></td></tr>`}</tbody>
       </table>
     </div>`;
@@ -177,7 +177,7 @@ function _renderMeetingList(): void {
   ).join('');
 
   const rows = filtered.length
-    ? meetingTableHTML(filtered, _clients, canUseGoogle())
+    ? meetingTableHTML(filtered, _clients, _actions())
     : `<tr><td colspan="8"><div class="empty-state" style="padding:32px;text-align:center;color:var(--ink-3)">No meetings found.</div></td></tr>`;
 
   container.innerHTML = `
@@ -236,8 +236,20 @@ export function clearMeetingFilters(): void {
 
 // ── Form open/save ────────────────────────────────────────────────────────────
 
+const isAdmin = (): boolean => _userRole === 'admin';
+
+function _actions() {
+  return { canSync: canSyncMeeting, canEmail: canSendEmail(), canDelete: isAdmin() };
+}
+
+// A non-admin always owns the meetings they create and edit (migration 027
+// lets them touch only those).
 function formOptions(heading?: string) {
-  return { clients: _clients, users: _hqUsers, proposals: _proposals, heading };
+  const me = currentUser();
+  return {
+    clients: _clients, users: _hqUsers, proposals: _proposals, heading,
+    lockOwner: !isAdmin() && me ? me : undefined,
+  };
 }
 
 export function openAddMeeting(): void {
@@ -325,9 +337,13 @@ function _readMeetingForm(): Partial<Meeting> | null {
 
   const ownerId = gVal('mt-owner');
   const hqOwner = _hqUsers.find(u => u.id === ownerId);
-  const owner = hqOwner
-    ? { id: hqOwner.id, name: hqOwner.name }
-    : ownerId && existing?.owner_id === ownerId ? { id: ownerId, name: existing.owner_name ?? null } : null;
+  const me = currentUser();
+  const owner = !isAdmin()
+    ? me
+    : hqOwner
+      ? { id: hqOwner.id, name: hqOwner.name }
+      : ownerId && existing?.owner_id === ownerId ? { id: ownerId, name: existing.owner_name ?? null } : null;
+  if (!owner && !isAdmin()) { toast('Could not tell who you are — reload the page and try again', 'error'); return null; }
   const clientIdRaw = gVal('mt-client');
   const proposalRaw = gVal('mt-proposal');
   const text = (id: string) => gVal(id).trim() || null;
@@ -381,13 +397,13 @@ export async function saveMeeting(): Promise<void> {
         ? `Rescheduled from ${whenText(_reschedulingFrom, meetingTz(payload))} to ${whenText(payload.start_datetime, meetingTz(payload))}`
         : undefined);
       toast(moved ? 'Meeting rescheduled' : 'Meeting updated', 'success');
-      await _syncAfterChange(_editingMeetingId, payload.status ?? null, payload.start_datetime ?? null);
+      await _syncAfterChange(_editingMeetingId, payload.status ?? null, payload.start_datetime ?? null, payload.owner_id ?? null);
     } else {
       const result = await createMeeting(payload);
       if (!result) { toast('Could not save meeting.' + MIGRATION_HINT, 'error'); return; }
       await logMeeting(result.id, result.title, 'created');
       toast('Meeting saved', 'success');
-      await _syncAfterChange(result.id, result.status, result.start_datetime);
+      await _syncAfterChange(result.id, result.status, result.start_datetime, result.owner_id ?? null);
     }
     _reschedulingFrom = null;
     closeModal();
@@ -403,21 +419,23 @@ export async function saveMeeting(): Promise<void> {
 // meetings are left as they are, so writing up the outcome afterwards never
 // sends guests an "event updated" email. Does nothing unless Calendar is
 // connected.
-async function _syncAfterChange(id: number, status: string | null, start: string | null): Promise<void> {
+async function _syncAfterChange(
+  id: number, status: string | null, start: string | null, ownerId: string | null,
+): Promise<void> {
   if (status === 'Cancelled') {
     const m = _meetings.find(x => x.id === id);
     // 'error' too: a failed sync may still have reached Google. A cancel of an
     // event that isn't there is treated as done.
-    if (m?.google_event_id || m?.sync_status === 'synced' || m?.sync_status === 'error') await syncMeeting(id, 'cancel');
+    if (m?.google_event_id || m?.sync_status === 'synced' || m?.sync_status === 'error') await syncMeeting(id, 'cancel', false, ownerId);
     return;
   }
-  if (status === 'Scheduled' && start) await syncMeeting(id, 'upsert');
+  if (status === 'Scheduled' && start) await syncMeeting(id, 'upsert', false, ownerId);
 }
 
 export async function retryMeetingSync(id: number): Promise<void> {
   const m = _meetings.find(x => x.id === id);
   if (!m) return;
-  await syncMeeting(id, m.status === 'Cancelled' ? 'cancel' : 'upsert', true);
+  await syncMeeting(id, m.status === 'Cancelled' ? 'cancel' : 'upsert', true, m.owner_id ?? null);
   await loadMeetings();
 }
 
@@ -465,7 +483,7 @@ export async function handleDeleteMeeting(id: number): Promise<void> {
   try {
     const m = _meetings.find(x => x.id === id);
     // Take it off Google Calendar first, while the meeting is still there to read.
-    if (m?.google_event_id && isCalendarConnected()) await syncMeeting(id, 'cancel');
+    if (m?.google_event_id && isCalendarConnected()) await syncMeeting(id, 'cancel', false, m.owner_id ?? null);
     const ok = await deleteMeeting(id);
     if (!ok) { toast('Could not delete meeting', 'error'); return; }
     await logMeeting(id, m?.title ?? null, 'deleted');
@@ -499,7 +517,7 @@ async function _updateStatus(id: number, status: string, successMsg: string): Pr
     if (!ok) { toast('Could not update status', 'error'); return; }
     await logMeeting(id, m?.title ?? null, status === 'Cancelled' ? 'cancelled' : 'updated', `Marked ${status}`);
     toast(successMsg, 'success');
-    await _syncAfterChange(id, status, m?.start_datetime ?? null);
+    await _syncAfterChange(id, status, m?.start_datetime ?? null, m?.owner_id ?? null);
     await loadMeetings();
   } catch (error) {
     console.error('_updateStatus failed:', error);

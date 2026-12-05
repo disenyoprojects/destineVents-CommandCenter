@@ -10,7 +10,7 @@ import type { Client } from '@shared/types.ts';
 import { clientTableHTML, clientFormHTML, clientDetailHTML } from './clients.templates.ts';
 import { fetchMeetingsByClient, clientMeetingTimelineHTML, getCrmStageLabel } from '@hq/meetings/meetings.ts';
 import { fetchMeetings } from '@hq/meetings/meetingService.ts';
-import { openEmailCompose, canUseGoogle } from '@hq/google/google.ts';
+import { openEmailCompose, canSendEmail, ensureGoogleLoaded } from '@hq/google/google.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { fetchEmailHistory } from '@hq/google/googleService.ts';
 import { emailHistoryHTML } from '@hq/google/templates.ts';
@@ -159,6 +159,7 @@ export async function openClientDetail(id: number) {
   try {
     [proposals, projects, invoices, meetings, emails] = await Promise.all([
       fetchProposals(), fetchProjects(), fetchInvoices(), fetchMeetingsByClient(id), fetchEmailHistory({ clientId: id }),
+      ensureGoogleLoaded(),
     ]);
   } catch {
     gEl('modal-body').innerHTML = '<div style="padding:16px;color:var(--red);font-size:12px">Failed to load client data. Please try again.</div>';
@@ -173,7 +174,7 @@ export async function openClientDetail(id: number) {
     <div style="margin-top:20px;padding-top:16px;border-top:1px solid var(--ink-5)">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <div style="font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)">Emails sent from HQ</div>
-        ${canUseGoogle() ? `<button class="btn btn-ghost btn-sm" onclick="emailClient(${c.id})">Email ${escapeHtml(c.contact || c.name)}</button>` : ''}
+        ${canSendEmail() ? `<button class="btn btn-ghost btn-sm" onclick="emailClient(${c.id})">Email ${escapeHtml(c.contact || c.name)}</button>` : ''}
       </div>
       ${emailHistoryHTML(emails ?? [])}
     </div>`;

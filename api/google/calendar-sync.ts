@@ -7,8 +7,14 @@
 const { requireRole } = require('../_lib/auth');
 const { config, accessToken, eventIdFor, eventBody, cors } = require('../_lib/google');
 
-// Meetings are admin-only in the database today (migration 024).
-const MEETING_ROLES = ['admin'];
+// The founder's decision (25 Nov): admin manages every meeting; finance
+// officers and team staff manage the meetings they own (migration 027).
+const MEETING_ROLES = ['admin', 'finance_officer', 'team_staff'];
+
+// May this caller change this meeting on Google? Exported for tests.
+function canSync(caller, meeting) {
+  return caller.role === 'admin' || (!!meeting && meeting.owner_id === caller.userId);
+}
 // Which calendar meetings go on: the connected account's own ('primary') or
 // a shared one, by its calendar id (the founder decides — Google checklist,
 // decision 1). Set GOOGLE_CALENDAR_ID in Vercel; read per request.
@@ -75,6 +81,9 @@ module.exports = async function handler(req, res) {
   if (!Number.isInteger(meetingId) || meetingId <= 0) return res.status(400).json({ error: 'Which meeting?' });
 
   const { data: meeting } = await admin.from('meetings').select('*').eq('id', meetingId).maybeSingle();
+  if (meeting && !canSync(caller, meeting)) {
+    return res.status(403).json({ error: 'Only the meeting owner or an admin can update it on Google Calendar.' });
+  }
   const problem = calendarProblem(meeting, action);
   if (problem) return res.status(problem.status).json({ error: problem.error });
 
@@ -111,3 +120,4 @@ module.exports = async function handler(req, res) {
 };
 
 module.exports.calendarProblem = calendarProblem;
+module.exports.canSync = canSync;

@@ -1,4 +1,4 @@
-import { fetchPendingUsers, fetchAllUsers, updateUserRole, deleteUser } from '@shared/core/userService.ts';
+import { fetchPendingUsers, fetchAllUsers, updateUserRole, deleteUser, setUserCanSendEmail } from '@shared/core/userService.ts';
 import { ROLE_LABELS, HQ_ROLES, ICC_ROLES } from '@config/roles.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { toast } from './ui.ts';
@@ -106,11 +106,23 @@ function renderPending(users: InternUser[]): string {
     </tr>`).join('');
 }
 
+// Admins can always send; finance officers and team staff only when an admin
+// ticks this. Other roles can't send from HQ at all.
+const EMAIL_SENDER_ROLES: ReadonlyArray<UserRole> = ['finance_officer', 'team_staff'];
+
+function emailSenderCell(u: InternUser): string {
+  if (u.role === 'admin') return '<span style="font-size:11px;color:var(--ink-3)">Always</span>';
+  if (!EMAIL_SENDER_ROLES.includes(u.role)) return '<span style="font-size:11px;color:var(--ink-3)">—</span>';
+  return `<label style="display:flex;align-items:center;gap:6px;font-size:11px">
+    <input type="checkbox" id="user-email-${u.id}"${u.can_send_email ? ' checked' : ''} onchange="toggleUserEmailSender('${u.id}')"/> Allowed
+  </label>`;
+}
+
 // The role select doubles as the role display — a separate badge column would
 // print the same word twice on every row.
 function renderAll(users: InternUser[]): string {
   if (!users.length) {
-    return '<tr><td colspan="4"><div class="empty-state">No users yet — approved sign-ups appear here</div></td></tr>';
+    return '<tr><td colspan="5"><div class="empty-state">No users yet — approved sign-ups appear here</div></td></tr>';
   }
   return users.map(u => `
     <tr>
@@ -122,6 +134,7 @@ function renderAll(users: InternUser[]): string {
           ${roleOptions(u.role)}
         </select>
       </td>
+      <td>${emailSenderCell(u)}</td>
       <td style="text-align:right">${removeButton(u.id, 'Remove')}</td>
     </tr>`).join('');
 }
@@ -203,5 +216,17 @@ export async function changeUserRole(id: string) {
     await loadUsers();
   } else {
     toast('Failed to update role. Please try again.', 'error');
+  }
+}
+
+export async function toggleUserEmailSender(id: string) {
+  const box = document.getElementById(`user-email-${id}`) as HTMLInputElement | null;
+  if (!box) return;
+  const ok = await setUserCanSendEmail(id, box.checked);
+  if (ok) {
+    toast(box.checked ? 'Can now send email from HQ' : 'Can no longer send email from HQ', 'success');
+  } else {
+    box.checked = !box.checked;
+    toast('Could not change it. If this keeps happening, database migration 027 may not have been run yet.', 'error');
   }
 }

@@ -85,7 +85,7 @@ import {
 } from '../events/events.ts';
 import { HQ_ALLOWED_PAGES, isHQRole, isICCRole } from '@config/roles.ts';
 import type { UserRole } from '@shared/types';
-import { loadUsers, approveUser, changeUserRole, removeUser } from './users.ts';
+import { loadUsers, approveUser, changeUserRole, removeUser, toggleUserEmailSender } from './users.ts';
 import {
   loadMeetings, showMeetingTab, setMeetingFilter, clearMeetingFilters,
   openAddMeeting, openEditMeeting, saveMeeting, handleDeleteMeeting,
@@ -602,7 +602,7 @@ declare global {
     openIssueEventInvoice: typeof openIssueEventInvoice;
     selectTemplate: typeof selectTemplate; copyAIOutput: typeof copyAIOutput;
     simulateAI: typeof simulateAI; saveAIOutput: typeof saveAIOutput;
-    approveUser: typeof approveUser; changeUserRole: typeof changeUserRole;
+    approveUser: typeof approveUser; changeUserRole: typeof changeUserRole; toggleUserEmailSender: typeof toggleUserEmailSender;
     removeUser: typeof removeUser;
     loadMeetings: typeof loadMeetings; showMeetingTab: typeof showMeetingTab;
     setMeetingFilter: typeof setMeetingFilter; clearMeetingFilters: typeof clearMeetingFilters;
@@ -694,7 +694,7 @@ Object.assign(window, {
   // Receipt attachments (expenses + Cash Ledger)
   openRecordPaperclip, viewRecordAttachment, downloadRecordAttachment, removeRecordAttachment,
   // Users (admin)
-  approveUser, changeUserRole, removeUser,
+  approveUser, changeUserRole, removeUser, toggleUserEmailSender,
   // Meetings
   loadMeetings, showMeetingTab, setMeetingFilter, clearMeetingFilters,
   openAddMeeting, openEditMeeting, saveMeeting, handleDeleteMeeting,

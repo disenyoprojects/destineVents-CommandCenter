@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import calendarSync from './calendar-sync.ts';
 import gmailSend from './gmail-send.ts';
 
-const { calendarProblem } = calendarSync as unknown as {
+const { calendarProblem, canSync } = calendarSync as unknown as {
   calendarProblem: (meeting: unknown, action: string) => { status: number; error: string } | null;
+  canSync: (caller: { role: string; userId: string }, meeting: unknown) => boolean;
 };
 const { emailProblem } = gmailSend as unknown as {
   emailProblem: (input: unknown) => { status?: number; error?: string; email?: Record<string, unknown> };
@@ -41,5 +42,14 @@ describe('emailProblem — nothing is sent unreviewed or malformed', () => {
     expect(emailProblem({ ...ok, body: '' }).status).toBe(400);
     expect(emailProblem({ ...ok, clientId: 'abc' }).status).toBe(400);
     expect(emailProblem({ ...ok, to: Array.from({ length: 21 }, (_, i) => `a${i}@x.com`).join(',') }).status).toBe(400);
+  });
+});
+
+describe('canSync — owners manage their own meetings, admin all', () => {
+  it('lets an admin sync any meeting and an owner only their own', () => {
+    expect(canSync({ role: 'admin', userId: 'a' }, { owner_id: 'b' })).toBe(true);
+    expect(canSync({ role: 'team_staff', userId: 'b' }, { owner_id: 'b' })).toBe(true);
+    expect(canSync({ role: 'team_staff', userId: 'c' }, { owner_id: 'b' })).toBe(false);
+    expect(canSync({ role: 'finance_officer', userId: 'c' }, { owner_id: null })).toBe(false);
   });
 });

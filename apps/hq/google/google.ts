@@ -4,6 +4,7 @@
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import { _userRole } from '@hq/core/state.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
+import type { Meeting } from '@shared/types.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
 import {
   fetchGoogleStatus, googleConnectUrl, disconnectGoogle, syncMeetingToCalendar, sendReviewedEmail,
@@ -15,21 +16,43 @@ import { googleBarHTML, composeFormHTML, reviewEmailHTML, type ComposeState } fr
 let _status: GoogleStatus | null = null;
 let _statusError: string | null = null;
 
-// Connecting, syncing and sending are admin-only on the server; the screens
-// match so nobody is offered a button that will be refused.
-export const canUseGoogle = (): boolean => _userRole === 'admin';
+// Who may do what — the founder's decision (25 Nov), enforced again on the
+// server; the screens match so nobody is offered a button that is refused.
+//   connect / disconnect Google  admin
+//   sync a meeting to Calendar   admin, or the meeting's owner
+//   send email                   admin, or a user an admin authorised
+const OWNER_ROLES = ['finance_officer', 'team_staff'];
+let _me: { id: string; name: string | null; canSendEmail: boolean } | null = null;
+
+export const canManageGoogle = (): boolean => _userRole === 'admin';
+const usesGoogle = (): boolean => _userRole === 'admin' || OWNER_ROLES.includes(_userRole);
+export const canSendEmail = (): boolean =>
+  _userRole === 'admin' || (OWNER_ROLES.includes(_userRole) && !!_me?.canSendEmail);
+export const canSyncMeeting = (m: Pick<Meeting, 'owner_id'>): boolean =>
+  _userRole === 'admin' || (OWNER_ROLES.includes(_userRole) && !!_me && m.owner_id === _me.id);
+export const currentUser = (): { id: string; name: string | null } | null => (_me ? { id: _me.id, name: _me.name } : null);
 
 function renderGoogleBar(): void {
   const el = document.getElementById('meetings-google');
-  if (el) el.innerHTML = googleBarHTML(_status, _statusError, canUseGoogle());
+  if (el) el.innerHTML = googleBarHTML(_status, _statusError, canManageGoogle());
 }
 
 export async function loadGoogleStatus(): Promise<void> {
-  if (!canUseGoogle()) { renderGoogleBar(); return; }
+  if (!_me) {
+    const user = await getCurrentUser();
+    _me = user ? { id: user.id, name: user.name ?? null, canSendEmail: !!user.can_send_email } : null;
+  }
+  if (!usesGoogle()) { renderGoogleBar(); return; }
   const result = await fetchGoogleStatus();
   _status = result.ok ? result.data : null;
   _statusError = result.ok ? null : result.error;
   renderGoogleBar();
+}
+
+// For pages other than Meetings, which need to know who may send before
+// drawing their buttons.
+export async function ensureGoogleLoaded(): Promise<void> {
+  if (!_me) await loadGoogleStatus();
 }
 
 export const isCalendarConnected = (): boolean => !!_status?.configured && !!_status.calendar.connected;
@@ -85,8 +108,10 @@ export function handleGoogleReturn(): void {
 // Best effort: the meeting is already saved in HQ. When Calendar isn't
 // connected this does nothing; when Google refuses, the meeting shows "Sync
 // failed" with a Retry.
-export async function syncMeeting(id: number, action: 'upsert' | 'cancel', announce = false): Promise<void> {
-  if (!canUseGoogle() || !isCalendarConnected()) {
+export async function syncMeeting(
+  id: number, action: 'upsert' | 'cancel', announce = false, ownerId: string | null = null,
+): Promise<void> {
+  if (!canSyncMeeting({ owner_id: ownerId }) || !isCalendarConnected()) {
     if (announce) toast('Connect Google Calendar first (top of the Meetings page)', 'error');
     return;
   }
@@ -120,9 +145,9 @@ function templateContext(): EmailContext {
 }
 
 export async function openEmailCompose(opts: ComposeOptions): Promise<void> {
-  if (!canUseGoogle()) { toast('Only an admin can send email from HQ', 'error'); return; }
   // Opened from a page other than Meetings, the status may not be loaded yet.
   if (!_status) await loadGoogleStatus();
+  if (!canSendEmail()) { toast('You are not authorised to send email from HQ — ask an admin', 'error'); return; }
   if (!isGmailConnected()) { toast('Connect Gmail first (top of the Meetings page)', 'error'); return; }
   const user = await getCurrentUser();
   _senderName = user?.name ?? null;

@@ -73,13 +73,23 @@ function meetLinkHTML(m: Meeting): string {
     style="color:var(--blue);font-size:11px">Join Meet</a>`;
 }
 
-function actionButtons(m: Meeting, google: boolean): string {
+// What the person looking may do to each meeting (founder's decision, 25 Nov:
+// owners manage their own, admin all; deleting stays with admin).
+export interface MeetingActions {
+  canSync: (m: Meeting) => boolean;
+  canEmail: boolean;
+  canDelete: boolean;
+}
+
+const ADMIN_ACTIONS: MeetingActions = { canSync: () => false, canEmail: false, canDelete: true };
+
+function actionButtons(m: Meeting, actions: MeetingActions): string {
   const editBtn = `<button role="menuitem" onclick="openEditMeeting(${m.id})">Edit</button>`;
-  const delBtn  = `<button role="menuitem" style="color:var(--red)" onclick="handleDeleteMeeting(${m.id})">Delete</button>`;
+  const delBtn  = actions.canDelete ? `<button role="menuitem" style="color:var(--red)" onclick="handleDeleteMeeting(${m.id})">Delete</button>` : '';
   const logBtn  = `<button role="menuitem" onclick="openDocActivityLog('meeting',${m.id},${jsArg(m.title ?? 'Meeting')})">Activity Log</button>`;
-  const googleBtns = google ? `
-      ${m.start_datetime ? `<button role="menuitem" onclick="retryMeetingSync(${m.id})">${m.sync_status === 'error' ? 'Retry Google sync' : 'Sync to Google Calendar'}</button>` : ''}
-      <button role="menuitem" onclick="emailMeetingParticipants(${m.id})">Email participants</button>` : '';
+  const googleBtns = `
+      ${actions.canSync(m) && m.start_datetime ? `<button role="menuitem" onclick="retryMeetingSync(${m.id})">${m.sync_status === 'error' ? 'Retry Google sync' : 'Sync to Google Calendar'}</button>` : ''}
+      ${actions.canEmail ? `<button role="menuitem" onclick="emailMeetingParticipants(${m.id})">Email participants</button>` : ''}`;
 
   let statusActions = '';
   if (m.status === 'Not Scheduled') {
@@ -109,7 +119,7 @@ function actionButtons(m: Meeting, google: boolean): string {
 
 // ── Table row ─────────────────────────────────────────────────────────────────
 
-export function meetingTableHTML(meetings: Meeting[], clients: Client[], google = false): string {
+export function meetingTableHTML(meetings: Meeting[], clients: Client[], actions: MeetingActions = ADMIN_ACTIONS): string {
   return meetings.map(m => {
     const cls = MEETING_STATUS_CLASS[m.status] ?? 'pending';
     const stageCls = m.stage === 'Kickoff' ? 'completed' : m.stage === 'Strategy & Proposal' ? 'sent' : 'pending';
@@ -122,7 +132,7 @@ export function meetingTableHTML(meetings: Meeting[], clients: Client[], google 
       <td style="white-space:nowrap">${fmtDatetime(m.start_datetime, meetingTz(m))}${syncStatusHTML(m)}</td>
       <td style="white-space:nowrap">${calcDuration(m.start_datetime, m.end_datetime)}</td>
       <td>${meetLinkHTML(m)}${m.location ? `<div style="font-size:10px;color:var(--ink-3)">${escapeHtml(m.location)}</div>` : ''}</td>
-      <td>${actionButtons(m, google)}</td>
+      <td>${actionButtons(m, actions)}</td>
     </tr>`;
   }).join('');
 }
@@ -134,6 +144,7 @@ export interface MeetingFormOptions {
   users: InternUser[];        // HQ users: owner and internal participants
   proposals: Proposal[];      // opportunities the meeting can be about
   heading?: string;           // e.g. a note shown when rescheduling
+  lockOwner?: { id: string; name: string | null };  // non-admins own what they create
 }
 
 function options(values: readonly string[], selected: string | null | undefined): string {
@@ -155,9 +166,11 @@ export function meetingFormHTML(m: Partial<Meeting> = {}, opts: MeetingFormOptio
   const userIds = new Set(opts.users.map(u => u.id));
   const formerOwner = m.owner_id && !userIds.has(m.owner_id)
     ? `<option value="${escapeHtml(m.owner_id)}" selected>${escapeHtml(m.owner_name ?? 'Former owner')} (no longer in HQ)</option>` : '';
-  const ownerOpts = formerOwner + opts.users.map(u =>
-    `<option value="${escapeHtml(u.id)}"${m.owner_id === u.id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`
-  ).join('');
+  const ownerOpts = opts.lockOwner
+    ? `<option value="${escapeHtml(opts.lockOwner.id)}" selected>${escapeHtml(opts.lockOwner.name ?? 'Me')}</option>`
+    : formerOwner + opts.users.map(u =>
+      `<option value="${escapeHtml(u.id)}"${m.owner_id === u.id ? ' selected' : ''}>${escapeHtml(u.name)}</option>`
+    ).join('');
   const missingProposal = m.proposal_id && !opts.proposals.some(p => p.id === m.proposal_id)
     ? `<option value="${m.proposal_id}" selected>Quotation #${m.proposal_id} (not loaded)</option>` : '';
   const proposalOpts = missingProposal + opts.proposals.map(p =>
@@ -197,7 +210,10 @@ export function meetingFormHTML(m: Partial<Meeting> = {}, opts: MeetingFormOptio
     </div>
     <div class="form-group">
       <div class="form-label">Owner</div>
-      <select class="form-input" id="mt-owner"><option value="">— Nobody yet —</option>${ownerOpts}</select>
+      ${opts.lockOwner
+        ? `<select class="form-input" id="mt-owner" disabled>${ownerOpts}</select>
+           <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">You own the meetings you create. An admin can reassign them.</div>`
+        : `<select class="form-input" id="mt-owner"><option value="">— Nobody yet —</option>${ownerOpts}</select>`}
     </div>
 
     ${section('When &amp; where')}

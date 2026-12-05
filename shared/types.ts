@@ -28,6 +28,8 @@ export interface InternUser {
   program: string | null;
   required_hours: number | null;
   requested_role?: UserRole | null;
+  // Migration 027: an admin has authorised this person to send email from HQ.
+  can_send_email?: boolean;
   created_at: string;
 }
 

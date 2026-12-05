@@ -8,7 +8,9 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
-  const caller = await requireRole(req, ['admin']);
+  // Anyone who can sync meetings or send email needs to know whether Google
+  // is connected; only an admin can connect or disconnect it.
+  const caller = await requireRole(req, ['admin', 'finance_officer', 'team_staff']);
   if (caller.error) return res.status(caller.status).json({ error: caller.error });
 
   const configured = !!config();

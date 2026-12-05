@@ -8,8 +8,9 @@
 const { requireRole } = require('../_lib/auth');
 const { config, accessToken, parseAddresses, rawEmail, cors } = require('../_lib/google');
 
-// Admin only until the founder says who else may send (Phase 0 question 3).
-const EMAIL_ROLES = ['admin'];
+// The founder's decision (25 Nov): admin, and users an admin has authorised
+// (intern_users.can_send_email, migration 027).
+const EMAIL_ROLES = ['admin', 'finance_officer', 'team_staff'];
 const MAX_SUBJECT = 300;
 const MAX_BODY = 50000;
 const MAX_RECIPIENTS = 20;
@@ -47,6 +48,11 @@ module.exports = async function handler(req, res) {
 
   const caller = await requireRole(req, EMAIL_ROLES);
   if (caller.error) return res.status(caller.status).json({ error: caller.error });
+
+  if (caller.role !== 'admin') {
+    const { data: me } = await caller.admin.from('intern_users').select('can_send_email').eq('id', caller.userId).single();
+    if (!me?.can_send_email) return res.status(403).json({ error: 'You are not authorised to send email from HQ. Ask an admin.' });
+  }
 
   const checked = emailProblem(req.body);
   if (checked.error) return res.status(checked.status).json({ error: checked.error });
