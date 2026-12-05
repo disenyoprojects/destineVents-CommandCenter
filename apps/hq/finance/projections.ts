@@ -51,7 +51,7 @@ export function renderProjections(): void {
   const container = document.getElementById('ftab-projections');
   if (!container) return;
 
-  const m = projectionMetrics(_ledger, _accounts);
+  const m = projectionMetrics(_ledger, _accounts, localISODate());
   const burnColor = m.monthlyBurnRate > 0 ? 'var(--red)' : 'var(--green)';
   const profitColor = m.avgNetProfit >= 0 ? 'var(--green)' : 'var(--red)';
 

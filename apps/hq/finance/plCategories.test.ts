@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  plSection, EXPENSE_CATEGORY_OPTIONS, INCOME_CATEGORY_OPTIONS, EXCLUDED_CATEGORIES,
+  plSection, EXPENSE_CATEGORY_OPTIONS, INCOME_CATEGORY_OPTIONS, EXCLUDED_CATEGORIES, missingProjectProblem,
 } from './plCategories.ts';
 
 describe('plSection — where a ledger line lands in the P&L', () => {
@@ -72,5 +72,16 @@ describe('category lists', () => {
       expect(EXPENSE_CATEGORY_OPTIONS).not.toContain(c);
       expect(INCOME_CATEGORY_OPTIONS).not.toContain(c);
     }
+  });
+});
+
+describe('missingProjectProblem — direct costs need a project', () => {
+  it('refuses a direct cost with no project', () => {
+    expect(missingProjectProblem('Freelancers', 'out', null)).toContain('choose the project');
+  });
+  it('allows it with a project, and never asks for running costs or money in', () => {
+    expect(missingProjectProblem('Freelancers', 'out', 4)).toBeNull();
+    expect(missingProjectProblem('Software', 'out', null)).toBeNull();
+    expect(missingProjectProblem('Team Fee', 'in', null)).toBeNull();
   });
 });

@@ -25,6 +25,7 @@ import { canManageFinance } from './financePermissions.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
 import { loadFinance } from './finance.ts';
 import type { CashLedgerEntry, FinancialAccount } from '@shared/types.ts';
+import { missingProjectProblem } from './plCategories.ts';
 
 const gVal = (id: string) => (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
 
@@ -177,6 +178,8 @@ function _readLedgerForm(): Partial<CashLedgerEntry> | null {
   if (cash_in < 0 || cash_out < 0) { toast('Amounts cannot be negative', 'error'); return null; }
   if (cash_in === 0 && cash_out === 0) { toast('Enter a Cash In or Cash Out amount', 'error'); return null; }
   if (cash_in > 0 && cash_out > 0) { toast('Enter either Cash In or Cash Out, not both', 'error'); return null; }
+  const noProject = missingProjectProblem(gVal('cl-category'), cash_out > 0 ? 'out' : 'in', +gVal('cl-project') || null);
+  if (noProject) { toast(noProject, 'error'); return null; }
 
   return {
     txn_date: gVal('cl-date') || new Date().toISOString().slice(0, 10),

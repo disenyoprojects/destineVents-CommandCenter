@@ -25,6 +25,7 @@ import { localISODate } from '@shared/utils/dateUtils.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Bill } from '@shared/types.ts';
 import { loadFinance } from '../finance.ts';
+import { missingProjectProblem } from '../plCategories.ts';
 
 // Single source of truth for what a paid expense looks like in the Cash Ledger,
 // shared by "Mark Paid" and by editing an expense's status straight to Paid.
@@ -226,12 +227,16 @@ export async function saveBill() {
   const badFile = checkPickedFiles(receiptFiles);
   if (badFile) { toast(badFile, 'error'); return; }
 
+  const category = (document.getElementById('fb-category') as HTMLSelectElement).value;
+  const noProject = missingProjectProblem(category, 'out', projVal ? +projVal : null);
+  if (noProject) { toast(noProject, 'error'); return; }
+
   const payload: Partial<Bill> = {
     vendor,
     payee:          vendor,
     expense_number: expenseNumber,
     amount,
-    category:       (document.getElementById('fb-category')    as HTMLSelectElement).value,
+    category,
     project_id:     projVal ? +projVal : null,
     invoice_number: (document.getElementById('fb-invoice-num') as HTMLInputElement).value.trim()    || null,
     purchase_order: (document.getElementById('fb-po')          as HTMLInputElement).value.trim()    || null,

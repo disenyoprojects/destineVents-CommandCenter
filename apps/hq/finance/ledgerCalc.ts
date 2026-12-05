@@ -148,9 +148,25 @@ function growthPct(prev: number, last: number): number | null {
   return ((last - prev) / prev) * 100;
 }
 
+// The three calendar months before `today`'s month, oldest first (YYYY-MM).
+export function lastFullMonths(today: string, count = 3): string[] {
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7)) - 1;
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - count + i, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+}
+
+// Pass `today` (YYYY-MM-DD) to base burn rate and runway on the last 3 full
+// months (Audit 2 KPI: cash ÷ average monthly net outflow over the last 3 full
+// months), so one bad month long ago or a half-finished current month doesn't
+// skew it. A month with no entries counts as zero. Without `today`, every
+// observed month is averaged, as before.
 export function projectionMetrics(
   entries: CashLedgerEntry[],
   accounts: FinancialAccount[],
+  today?: string,
 ): ProjectionMetrics {
   const currentCash = cashPosition(entries, accounts).total;
   const byMonth = monthlyTotals(entries);
@@ -163,7 +179,9 @@ export function projectionMetrics(
   const avgMonthlyRevenue = sumRev / divisor;
   const avgMonthlyExpenses = sumExp / divisor;
   const avgNetProfit = avgMonthlyRevenue - avgMonthlyExpenses;
-  const monthlyBurnRate = Math.max(avgMonthlyExpenses - avgMonthlyRevenue, 0);
+  const burnMonths = today ? lastFullMonths(today) : months;
+  const netOut = burnMonths.reduce((s, m) => s + (byMonth.get(m)?.exp ?? 0) - (byMonth.get(m)?.rev ?? 0), 0);
+  const monthlyBurnRate = Math.max(netOut / (burnMonths.length || 1), 0);
   const cashRunwayMonths = monthlyBurnRate > 0 ? currentCash / monthlyBurnRate : null;
 
   let revenueGrowthPct: number | null = null;

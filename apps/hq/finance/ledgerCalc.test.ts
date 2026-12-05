@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { FinancialAccount, CashLedgerEntry, FounderCapitalEntry } from '@shared/types.ts';
 import {
-  runningBalanceMap, accountBalance, cashPosition, founderEquity,
+  lastFullMonths, runningBalanceMap, accountBalance, cashPosition, founderEquity,
   projectionMetrics, sortLedgerAsc,
 } from './ledgerCalc.ts';
 
@@ -169,3 +169,29 @@ describe('projectionMetrics', () => {
     expect(quarter.projectedCash).toBe(600 + 600 * 3); // currentCash 600 + netProfit 600 * 3
   });
 });
+
+describe('projectionMetrics — runway on the last 3 full months', () => {
+  const accounts = [acct(1, 'bank', 9000)];
+  it('averages net outflow over the 3 months before this one, counting empty months as zero', () => {
+    const entries = [
+      entry(1, 1, 0, 50000, '2026-01-10'),  // long ago: ignored
+      entry(2, 1, 0, 3000, '2026-09-10'),
+      entry(3, 1, 0, 3000, '2026-11-10'),
+      entry(4, 1, 0, 9000, '2026-12-02'),   // this month: ignored
+    ];
+    const m = projectionMetrics(entries, accounts, '2026-12-05');
+    expect(m.monthlyBurnRate).toBe(2000);   // (3000 + 0 + 3000) / 3
+    expect(m.cashRunwayMonths).toBeCloseTo(m.currentCash / 2000);
+  });
+
+  it('is not burning when cash came in faster than it went out', () => {
+    const m = projectionMetrics([entry(1, 1, 5000, 1000, '2026-11-10')], accounts, '2026-12-05');
+    expect(m.monthlyBurnRate).toBe(0);
+    expect(m.cashRunwayMonths).toBeNull();
+  });
+
+  it('lists the three full months before today', () => {
+    expect(lastFullMonths('2027-01-15')).toEqual(['2026-10', '2026-11', '2026-12']);
+  });
+});
+

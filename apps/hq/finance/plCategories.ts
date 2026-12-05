@@ -62,3 +62,15 @@ export function plSection(
   if (projectId != null || DIRECT_COST_CATEGORIES.includes(c)) return 'direct';
   return 'operating';
 }
+
+// A cost of delivering client work has to say which project it was for, or
+// profit per project can't be worked out (Audit 2, Phase 2: "a direct-cost
+// expense can't be saved without a project"). Returns the problem, or null.
+export function missingProjectProblem(
+  category: string | null | undefined,
+  direction: 'in' | 'out',
+  projectId: number | null,
+): string | null {
+  if (direction !== 'out' || projectId != null || !DIRECT_COST_CATEGORIES.includes(category ?? '')) return null;
+  return `"${category}" is a direct project cost — choose the project it was for`;
+}
