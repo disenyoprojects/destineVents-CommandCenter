@@ -92,6 +92,7 @@ import {
   markMeetingCompleted, markMeetingNoShow, cancelMeeting, openRescheduleMeeting, onMeetingTimezoneChange,
   retryMeetingSync, emailMeetingParticipants,
 } from '../meetings/meetings.ts';
+import { loadFounderView, setFounderPeriod, goToSource } from '../founder/founder.ts';
 import {
   connectGoogle, disconnectGoogleAccount, applyEmailTemplate, backToEmailEdit, handleGoogleReturn,
 } from '../google/google.ts';
@@ -357,6 +358,9 @@ function loadPage(name: string) {
     case 'finance':
       loadFinance();
       break;
+    case 'founder':
+      loadFounderView();
+      break;
     case 'impact':
       loadImpact();
       break;
@@ -614,6 +618,7 @@ declare global {
     retryMeetingSync: typeof retryMeetingSync; emailMeetingParticipants: typeof emailMeetingParticipants;
     connectGoogle: typeof connectGoogle; disconnectGoogleAccount: typeof disconnectGoogleAccount;
     applyEmailTemplate: typeof applyEmailTemplate; backToEmailEdit: typeof backToEmailEdit;
+    setFounderPeriod: typeof setFounderPeriod; goToSource: typeof goToSource;
   }
 }
 
@@ -702,6 +707,8 @@ Object.assign(window, {
   retryMeetingSync, emailMeetingParticipants,
   // Google
   connectGoogle, disconnectGoogleAccount, applyEmailTemplate, backToEmailEdit,
+  // Founder view
+  setFounderPeriod, goToSource,
 });
 
 export { showPage };
