@@ -46,6 +46,8 @@ const data = (over: Partial<FounderData> = {}): FounderData => ({
   projects: [{ id: 10, name: 'Website', client: 'Acme', status: 'Billing', code: 'PRJ-1' } as unknown as Project],
   proposals: [],
   budgets: [{ id: 1, category: 'Revenue Target', period_year: 2026, period_month: 12, amount: 100000 } as Budget],
+  clients: [],
+  paymentTermDays: 30,
   pendingSignups: 1,
   pendingTimesheets: 4,
   ...over,
@@ -107,5 +109,25 @@ describe('founderView — every figure equals its source screen', () => {
   it('projects table matches Project Profitability, with client and status', () => {
     expect(v.projects.map(p => p.billed)).toEqual(projectGrossProfit(d, { from: '2026-12-01', to: '2026-12-31' }).map(r => r.billed));
     expect(v.projects[0]).toMatchObject({ name: 'Website', client: 'Acme', status: 'Billing' });
+  });
+});
+
+describe('founderView — same figures as the Finance snapshot', () => {
+  it('collected, outstanding and overdue equal the snapshot, stand-alone receipts included', async () => {
+    const { financeSnapshot } = await import('@hq/finance/snapshotCalc.ts');
+    const d = data({
+      invoices: [
+        ...data().invoices,
+        { id: 9, or_num: 'OR-9', amount: 3000, status: 'Issued', sob_id: null, archived_at: null,
+          date: '2026-10-01', due: '2026-10-15', client: 'Solo' } as unknown as Invoice,
+      ],
+    });
+    const v = founderView(d, 'this_month', TODAY);
+    const snap = financeSnapshot(d, TODAY);
+    expect(v.headline.collected).toBe(snap.cashCollectedThisMonth);
+    expect(v.owed.outstanding).toBe(snap.outstanding);
+    expect(v.owed.overdue).toBe(snap.overdue);
+    expect(v.actions.overdue).toEqual({ count: snap.overdueCount, amount: snap.overdue });
+    expect(v.owed.overdueClients).toBe(2);
   });
 });

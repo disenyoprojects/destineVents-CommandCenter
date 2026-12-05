@@ -20,7 +20,8 @@
 // quotation only counts the part no statement or retainer covers — matched
 // through its project, or for a retainer with no project, through its client.
 // Pure and DOM-free; unit-tested in targetCalc.test.ts.
-import type { Budget, Contract, Invoice, Project, Proposal, SOB } from '@shared/types.ts';
+import type { Budget, Client, Contract, Invoice, Project, Proposal, SOB } from '@shared/types.ts';
+import { clientKeyFor } from './clientKey.ts';
 import { isBilledSOB } from './collectionsCalc.ts';
 import { billedRevenueItems } from './businessPL.ts';
 import { isRetainer, unbilledMonths } from './recurringCalc.ts';
@@ -34,6 +35,7 @@ export interface TargetData {
   contracts: Contract[];
   proposals: Proposal[];
   projects: Project[];
+  clients?: Client[];   // to match a retainer to its won quotation by client
 }
 
 export interface TargetProgress {
@@ -82,18 +84,15 @@ function retainerBacklogByProject(contracts: Contract[], sobs: SOB[]): Map<numbe
   return backlog;
 }
 
-// By client record when linked (migration 029), otherwise by typed name.
-const clientKey = (name: string | null | undefined, id?: number | null) =>
-  id != null ? `#${id}` : (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // A retainer with no project can't be matched by project, so its billed and
 // still-to-bill amounts are matched to the won quotation by client instead.
-function unlinkedRetainerByClient(contracts: Contract[], sobs: SOB[]): Map<string, number> {
+function unlinkedRetainerByClient(contracts: Contract[], sobs: SOB[], clients: Client[]): Map<string, number> {
   const covered = new Map<string, number>();
   for (const c of contracts.filter(x => !x.archived_at && isRetainer(x) && x.project_id == null)) {
     const billed = sobs.filter(s => s.contract_id === c.id && isBilledSOB(s)).reduce((sum, s) => sum + (s.total_amount || 0), 0);
     const amount = billed + unbilledMonths(c, sobs, false).length * (c.monthly_fee ?? 0);
-    const key = clientKey(c.client, c.client_id);
+    const key = clientKeyFor(c.client, c.client_id, clients);
     covered.set(key, (covered.get(key) ?? 0) + amount);
   }
   return covered;
@@ -106,7 +105,7 @@ function expectedFromWon(data: TargetData): number {
     billedByProject.set(item.projectId, (billedByProject.get(item.projectId) ?? 0) + item.amount);
   }
   const backlog = retainerBacklogByProject(data.contracts, data.sobs);
-  const byClient = new Map(unlinkedRetainerByClient(data.contracts, data.sobs));
+  const byClient = new Map(unlinkedRetainerByClient(data.contracts, data.sobs, data.clients ?? []));
   return data.proposals
     .filter(p => p.status === 'Won' && !p.archived_at)
     .reduce((sum, p) => {
@@ -115,7 +114,7 @@ function expectedFromWon(data: TargetData): number {
       const viaProject = project ? (billedByProject.get(project.id) ?? 0) + (backlog.get(project.id) ?? 0) : 0;
       // Each unlinked retainer peso covers one quotation only.
       const left = Math.max(0, quoted - viaProject);
-      const key = clientKey(p.client, p.client_id);
+      const key = clientKeyFor(p.client, p.client_id, data.clients ?? []);
       const viaClient = Math.min(left, byClient.get(key) ?? 0);
       if (viaClient) byClient.set(key, (byClient.get(key) ?? 0) - viaClient);
       return sum + left - viaClient;

@@ -28,7 +28,7 @@ describe('founderPageHTML', () => {
 
   it('labels every box with its basis', () => {
     expect(html).toContain('P&amp;L · billed basis');
-    expect(html).toContain('Cash · paid receipts');
+    expect(html).toContain('Cash · client money in');
     expect(html).toContain('Billed, not yet collected');
   });
 
@@ -60,7 +60,7 @@ describe('teamHTML', () => {
     }, 'Dec 2026');
     expect(html).toContain('50%');
     expect(html).toContain('Ben &lt;Dev&gt;');
-    expect(html).toContain('1 completion date is estimated');
+    expect(html).toContain('1 completion date is estimated from');
   });
 
   it('says so when the Intern Center data could not be read', async () => {

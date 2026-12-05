@@ -39,12 +39,29 @@ create policy "meetings_owner_update" on meetings for update to authenticated
   using (public.is_meeting_owner_role() and owner_id = auth.uid())
   with check (public.is_meeting_owner_role() and owner_id = auth.uid());
 
+-- An owner can also read the client and quotation their own meetings are
+-- about (team staff can't read those lists otherwise), so the meeting shows
+-- and keeps them.
+drop policy if exists "meeting_owner_read_client" on clients;
+create policy "meeting_owner_read_client" on clients for select to authenticated
+  using (public.is_meeting_owner_role()
+         and exists (select 1 from meetings m where m.client_id = clients.id and m.owner_id = auth.uid()));
+drop policy if exists "meeting_owner_read_proposal" on proposals;
+create policy "meeting_owner_read_proposal" on proposals for select to authenticated
+  using (public.is_meeting_owner_role()
+         and exists (select 1 from meetings m where m.proposal_id = proposals.id and m.owner_id = auth.uid()));
+
 -- ── 2. Their meetings' activity log ──────────────────────────────────────────
+-- Only the actions an owner can take, and only in their own name — so an
+-- owner can't write "deleted by Admin" into the trail.
 drop policy if exists "meeting_owner_insert" on document_activity_logs;
 drop policy if exists "meeting_owner_read" on document_activity_logs;
 create policy "meeting_owner_insert" on document_activity_logs for insert to authenticated
   with check (
     doc_type = 'meeting' and public.is_meeting_owner_role()
+    and action in ('created', 'updated', 'cancelled')
+    and performed_by in (select u.name from intern_users u where u.id = auth.uid()
+                         union select u.email from intern_users u where u.id = auth.uid())
     and exists (select 1 from meetings m where m.id = doc_id and m.owner_id = auth.uid()));
 create policy "meeting_owner_read" on document_activity_logs for select to authenticated
   using (

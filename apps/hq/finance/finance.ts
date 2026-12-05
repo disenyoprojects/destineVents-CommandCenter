@@ -19,7 +19,7 @@ import { fetchFounderCapital } from '@hq/finance/founderService.ts';
 import { fetchBudgets } from '@hq/finance/budgetService.ts';
 import {
   _projects, _invoices, _bills, _payroll, _birFilings, _sobs, _pos,
-  _accounts, _ledger, _founderCapital, _contracts, _proposals, _budgets,
+  _accounts, _ledger, _founderCapital, _contracts, _proposals, _budgets, _clients,
   setClients, setProjects, setPartners, setInvoices, setBills,
   setPayroll, setBirFilings, setSOBs, setPOs,
   setAccounts, setLedger, setFounderCapital, setBudgets, setAttachments, setPaymentsToReview, setContracts, setProposals,
@@ -318,7 +318,7 @@ function _dashboardGroupsHTML(summary: ReturnType<typeof calcFinanceSummary>): s
 function _snapshotSectionHTML(): string {
   return snapshotHTML(financeSnapshot({
     sobs: _sobs, invoices: _invoices, bills: _bills, contracts: _contracts, ledger: _ledger,
-    accounts: _accounts, projects: _projects, proposals: _proposals, budgets: _budgets,
+    accounts: _accounts, projects: _projects, proposals: _proposals, budgets: _budgets, clients: _clients,
     paymentTermDays: APP_SETTINGS.finance.paymentTermDays,
   }, localISODate()));
 }

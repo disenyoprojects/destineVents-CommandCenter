@@ -27,6 +27,10 @@ language sql stable security definer set search_path = public as $$
        = lower(regexp_replace(btrim(client_name), '\s+', ' ', 'g'))
 $$;
 
+-- Used only by the triggers below. Not callable through the API: otherwise
+-- anyone could test which company names are clients.
+revoke execute on function public.client_id_for(text) from public, anon, authenticated;
+
 create or replace function public.trg_link_client_id() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -53,6 +57,27 @@ begin
                       for each row execute function public.trg_link_client_id()', t || '_link_client', t);
   end loop;
 end $$;
+
+-- When a client is added or renamed, records typed with that name and not
+-- linked yet are linked now — otherwise a record saved before its client
+-- existed would stay unlinked for good.
+create or replace function public.trg_clients_relink() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  t text;
+begin
+  foreach t in array array['projects', 'proposals', 'contracts', 'statements_of_billing', 'invoices'] loop
+    if to_regclass('public.' || t) is null then continue; end if;
+    execute format('update %I set client_id = public.client_id_for(client) where client_id is null and client is not null', t);
+  end loop;
+  return null;
+end;
+$$;
+
+drop trigger if exists clients_relink on clients;
+create trigger clients_relink
+  after insert or update of name on clients
+  for each statement execute function public.trg_clients_relink();
 
 -- ── Check ────────────────────────────────────────────────────────────────────
 -- Client names that couldn't be linked: no client by that name, or two

@@ -3,15 +3,15 @@
 // business P&L, collections, retainers, target, ledger — so it always equals
 // the same figure on its source screen. Pure; unit-tested in founderCalc.test.ts.
 import type {
-  Bill, Budget, CashLedgerEntry, Contract, FinancialAccount, Invoice, PayrollRun, Project, Proposal, SOB,
+  Bill, Budget, CashLedgerEntry, Client, Contract, FinancialAccount, Invoice, PayrollRun, Project, Proposal, SOB,
 } from '@shared/types.ts';
 import { businessPL, projectGrossProfit } from '@hq/finance/businessPL.ts';
-import { addDays, collectionFor } from '@hq/finance/collectionsCalc.ts';
-import { calendarDay } from '@hq/finance/arCalc.ts';
+import { addDays, collectionFor, isCoveredBySOB } from '@hq/finance/collectionsCalc.ts';
+import { calendarDay, isOutstandingInvoice, isOverdueInvoice } from '@hq/finance/arCalc.ts';
 import { cashPosition, projectionMetrics } from '@hq/finance/ledgerCalc.ts';
 import { isRetainer, retainerStatus, retainersSummary, retainerMonthLabel } from '@hq/finance/recurringCalc.ts';
 import { targetProgress, type TargetProgress } from '@hq/finance/targetCalc.ts';
-import { openReceivables } from '@hq/finance/forecastCalc.ts';
+import { financeSnapshot } from '@hq/finance/snapshotCalc.ts';
 
 export type FounderPeriod = 'this_month' | 'last_month' | 'ytd';
 
@@ -32,6 +32,8 @@ export interface FounderData {
   projects: Project[];
   proposals: Proposal[];
   budgets: Budget[];
+  clients: Client[];
+  paymentTermDays: number;
   pendingSignups: number;
   pendingTimesheets: number;
 }
@@ -87,7 +89,6 @@ export function founderPeriodRange(period: FounderPeriod, today: string): { from
 }
 
 const sum = <T>(xs: T[], f: (x: T) => number) => xs.reduce((s, x) => s + f(x), 0);
-const inRange = (day: string | null, r: { from: string; to: string }) => !!day && day >= r.from && day <= r.to;
 
 // Net operating profit for each of the last six months, oldest first.
 function profitTrend(d: FounderData, today: string) {
@@ -109,10 +110,13 @@ function pesoRows(d: FounderData, today: string) {
     .map(s => collectionFor(s, d.invoices, today));
 }
 
-function actions(d: FounderData, today: string): FounderView['actions'] {
+// Outstanding and overdue are the Finance snapshot's own figures — statements
+// and stand-alone receipts, pesos only — so the two pages never disagree.
+type Snapshot = ReturnType<typeof financeSnapshot>;
+
+function actions(d: FounderData, today: string, snap: Snapshot): FounderView['actions'] {
   const rows = pesoRows(d, today);
   const chase = rows.filter(r => r.needsAttention);
-  const overdue = rows.filter(r => r.status === 'Overdue');
   const forApproval = d.bills.filter(b => !b.archived_at && b.status === 'For Approval');
   const retainerBillsDue = d.contracts
     .filter(c => !c.archived_at && isRetainer(c))
@@ -121,7 +125,7 @@ function actions(d: FounderData, today: string): FounderView['actions'] {
     .map(r => `${r.contract.client} (${retainerMonthLabel(r.nextToBill!.month)})`);
   return {
     chaseToday: { count: chase.length, amount: sum(chase, r => r.outstanding) },
-    overdue: { count: overdue.length, amount: sum(overdue, r => r.outstanding) },
+    overdue: { count: snap.overdueCount, amount: snap.overdue },
     expensesAwaitingApproval: { count: forApproval.length, amount: sum(forApproval, b => b.amount || 0) },
     timesheetsPending: d.pendingTimesheets,
     signupsPending: d.pendingSignups,
@@ -129,18 +133,22 @@ function actions(d: FounderData, today: string): FounderView['actions'] {
   };
 }
 
-function owed(d: FounderData, today: string): FounderView['owed'] {
+function owed(d: FounderData, today: string, snap: Snapshot): FounderView['owed'] {
   const rows = pesoRows(d, today);
   const byClient = new Map<string, number>();
   for (const r of rows.filter(x => x.outstanding > 0)) {
     const client = r.sob.client ?? 'Unknown';
     byClient.set(client, (byClient.get(client) ?? 0) + r.outstanding);
   }
-  const overdueRows = rows.filter(r => r.status === 'Overdue');
+  const overdueClients = new Set([
+    ...rows.filter(r => r.status === 'Overdue').map(r => r.sob.client ?? 'Unknown'),
+    ...d.invoices.filter(i => isOutstandingInvoice(i) && !isCoveredBySOB(i, d.sobs) && isOverdueInvoice(i, today))
+      .map(i => i.client ?? 'Unknown'),
+  ]).size;
   return {
-    outstanding: sum(openReceivables(d.sobs, d.invoices, today), r => r.amount),
-    overdue: sum(overdueRows, r => r.outstanding),
-    overdueClients: new Set(overdueRows.map(r => r.sob.client ?? 'Unknown')).size,
+    outstanding: snap.outstanding,
+    overdue: snap.overdue,
+    overdueClients,
     top: [...byClient.entries()].map(([client, amount]) => ({ client, amount }))
       .sort((a, b) => b.amount - a.amount).slice(0, 5),
   };
@@ -163,10 +171,7 @@ function weOwe(d: FounderData, today: string): FounderView['weOwe'] {
 export function founderView(d: FounderData, period: FounderPeriod, today: string): FounderView {
   const range = founderPeriodRange(period, today);
   const pl = businessPL(d, { from: range.from, to: range.to, projectId: null, category: null });
-  const collected = sum(
-    d.invoices.filter(i => i.status === 'Paid' && !i.archived_at && inRange(calendarDay(i.payment_date ?? i.date), range)),
-    i => Number(i.amount) || 0,
-  );
+  const snap = financeSnapshot(d, today);
   const y = Number(today.slice(0, 4));
   const m = Number(today.slice(5, 7));
   const retainers = retainersSummary(d.contracts
@@ -184,13 +189,14 @@ export function founderView(d: FounderData, period: FounderPeriod, today: string
     periodLabel: range.label,
     headline: {
       cash: cashPosition(d.ledger, d.accounts).total,
-      collected,
+      // Client money in on the Cash Ledger, as the Finance snapshot counts it.
+      collected: pl.cashCollected,
       billed: pl.totalRevenue,
       netOperatingProfit: pl.netOperatingProfit,
       runwayMonths: projectionMetrics(d.ledger, d.accounts, today).cashRunwayMonths,
     },
-    actions: actions(d, today),
-    owed: owed(d, today),
+    actions: actions(d, today, snap),
+    owed: owed(d, today, snap),
     weOwe: weOwe(d, today),
     profit: {
       revenue: pl.totalRevenue,

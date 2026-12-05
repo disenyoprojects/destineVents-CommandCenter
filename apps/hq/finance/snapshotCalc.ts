@@ -3,7 +3,7 @@
 // expect next, actually earned and still have to sell. Each comes from the
 // module that owns it, so the snapshot can never disagree with the tab it
 // summarises. Pure; unit-tested in snapshotCalc.test.ts.
-import type { Budget, Contract, Invoice, Project, Proposal, SOB, Bill, CashLedgerEntry, FinancialAccount } from '@shared/types.ts';
+import type { Client, Budget, Contract, Invoice, Project, Proposal, SOB, Bill, CashLedgerEntry, FinancialAccount } from '@shared/types.ts';
 import { businessPL } from './businessPL.ts';
 import { collectionFor, collectionsSummary, isCoveredBySOB } from './collectionsCalc.ts';
 import { isOverdueInvoice, isOutstandingInvoice } from './arCalc.ts';
@@ -22,6 +22,7 @@ export interface SnapshotData {
   proposals: Proposal[];
   budgets: Budget[];
   paymentTermDays: number;
+  clients?: Client[];
 }
 
 export interface FinanceSnapshot {

@@ -4,7 +4,7 @@
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
-import { _budgets, _ledger, _sobs, _invoices, _contracts, _proposals, _projects } from '@hq/core/state.ts';
+import { _budgets, _ledger, _sobs, _invoices, _contracts, _proposals, _projects, _clients } from '@hq/core/state.ts';
 import { createBudget, updateBudget, deleteBudget } from './budgetService.ts';
 import { logDocActivity } from '@shared/services/documents/activityLogService.ts';
 import { getCurrentUser } from '@shared/core/authService.ts';
@@ -89,7 +89,7 @@ function _scopeLabel(): string {
 function _targetPanel(): string {
   const progress = targetProgress({
     budgets: _budgets, sobs: _sobs, invoices: _invoices, contracts: _contracts,
-    proposals: _proposals, projects: _projects,
+    proposals: _proposals, projects: _projects, clients: _clients,
   }, _budYear, _budMonth);
   const existing = _findBudget(REVENUE_TARGET);
   const action = !canManageFinance() ? ''
@@ -203,5 +203,13 @@ export function setBudgetFilter(): void {
   const monthVal = gVal('bud-month');
   _budYear = yearVal ? Number(yearVal) : new Date().getFullYear();
   _budMonth = monthVal ? Number(monthVal) : null;
+  renderBudgetPlanner();
+}
+
+// Opens the Budget Planner on one month — the founder view's sales box is
+// always this month, and its link must land on the same figures.
+export function showBudgetFor(year: number, month: number | null): void {
+  _budYear = year;
+  _budMonth = month;
   renderBudgetPlanner();
 }

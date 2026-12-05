@@ -51,7 +51,7 @@ function headlineHTML(v: FounderView): string {
   return box('Headline', `${escapeHtml(v.periodLabel)} · cash and billed, labelled`, `
     <div style="display:flex;gap:18px;flex-wrap:wrap">
       ${figure('Cash on hand', money(h.cash), SOURCES.ledger, 'var(--green)', 'Cash · now')}
-      ${figure('Collected', money(h.collected), SOURCES.collections, '', 'Cash · paid receipts')}
+      ${figure('Collected', money(h.collected), SOURCES.ledger, '', 'Cash · client money in')}
       ${figure('Billed', money(h.billed), SOURCES.reports, '', 'Billed · statements sent')}
       ${figure('Net operating profit', money(h.netOperatingProfit), SOURCES.reports,
         h.netOperatingProfit >= 0 ? 'var(--green)' : 'var(--red)', 'Billed basis')}
@@ -159,7 +159,7 @@ export function teamHTML(t: TeamDelivery | null, periodLabel: string): string {
   }
   const onTime = t.onTimePct == null ? '—' : `${t.onTimePct.toFixed(0)}%`;
   const note = t.estimatedCount
-    ? `<div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">${t.estimatedCount} completion date${t.estimatedCount !== 1 ? 's are' : ' is'} estimated (finished before HQ recorded completion dates).</div>`
+    ? `<div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">${t.estimatedCount} completion date${t.estimatedCount !== 1 ? 's are' : ' is'} estimated from the task's last edit (finished before HQ recorded completion dates), so on-time may read lower than it was.</div>`
     : '';
   const rows = t.people.length
     ? t.people.map(p => `<tr><td>${escapeHtml(p.name)}</td><td class="amount-cell">${p.hours.toFixed(1)}</td>

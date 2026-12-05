@@ -6,12 +6,14 @@ import { logger } from '@shared/utils/logger.ts';
 import { localISODate } from '@shared/utils/dateUtils.ts';
 import { fetchPendingUsers, fetchAllUsers } from '@shared/core/userService.ts';
 import {
-  _userRole, _sobs, _invoices, _bills, _payroll, _contracts, _ledger, _accounts, _projects, _proposals, _budgets,
+  _userRole, _sobs, _invoices, _bills, _payroll, _contracts, _ledger, _accounts, _projects, _proposals, _budgets, _clients,
 } from '@hq/core/state.ts';
+import { APP_SETTINGS } from '@config/settings.ts';
 import { loadFinance } from '@hq/finance/finance.ts';
 import { founderView, founderPeriodRange, type FounderPeriod } from './founderCalc.ts';
 import { teamDelivery, type TeamDelivery, type TeamTask, type TeamTimesheet } from './teamCalc.ts';
-import { founderPageHTML } from './founder.templates.ts';
+import { founderPageHTML, SOURCES } from './founder.templates.ts';
+import { showBudgetFor } from '@hq/finance/budget.ts';
 
 let _period: FounderPeriod = 'this_month';
 let _pendingSignups = 0;
@@ -46,7 +48,8 @@ function render(): void {
   if (!el) return;
   const view = founderView({
     sobs: _sobs, invoices: _invoices, bills: _bills, payroll: _payroll, contracts: _contracts, ledger: _ledger,
-    accounts: _accounts, projects: _projects, proposals: _proposals, budgets: _budgets,
+    accounts: _accounts, projects: _projects, proposals: _proposals, budgets: _budgets, clients: _clients,
+    paymentTermDays: APP_SETTINGS.finance.paymentTermDays,
     pendingSignups: _pendingSignups, pendingTimesheets: _pendingTimesheets,
   }, _period, localISODate());
   const updated = new Date().toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
@@ -94,5 +97,10 @@ export function goToSource(path: string): void {
     const target = [...(pageEl?.querySelectorAll<HTMLElement>('.sub-tab') ?? [])]
       .find(t => (t.getAttribute('onclick') ?? '').includes(`Tab('${tab}',`));
     target?.click();
+  }
+  // The sales box is this month's; open the Budget Planner on this month too.
+  if (path === SOURCES.budget) {
+    const today = localISODate();
+    showBudgetFor(Number(today.slice(0, 4)), Number(today.slice(5, 7)));
   }
 }

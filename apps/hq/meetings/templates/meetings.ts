@@ -157,7 +157,11 @@ const section = (title: string) =>
 export function meetingFormHTML(m: Partial<Meeting> = {}, opts: MeetingFormOptions): string {
   const tz = meetingTz(m);
   const timezones = MEETING_TIMEZONES.includes(tz) ? MEETING_TIMEZONES : [tz, ...MEETING_TIMEZONES];
-  const clientOpts = opts.clients.map(c =>
+  // Someone who can't read the client list (team staff) still keeps the
+  // meeting's client on save, instead of it being wiped to "No client".
+  const missingClient = m.client_id && !opts.clients.some(c => c.id === m.client_id)
+    ? `<option value="${m.client_id}" selected>Client #${m.client_id} (kept, not loaded)</option>` : '';
+  const clientOpts = missingClient + opts.clients.map(c =>
     `<option value="${c.id}"${m.client_id === c.id ? ' selected' : ''}>${escapeHtml(c.name)}</option>`
   ).join('');
   // A saved owner, participant or quotation that is not in today's lists (a
