@@ -85,11 +85,19 @@ describe('targetProgress — target, committed, expected, gap', () => {
     expect(r.expected).toBe(0);
   });
 
-  it('gap is target less committed; expected is shown beside it, never below zero', () => {
+  it('Audit 2 acceptance example: target 100k, billed 30k, retainer 0, won-not-billed 25k → gap 45k', () => {
+    const r = targetProgress(data({
+      budgets: [budget({})], sobs: [sob({})], proposals: [proposal({ total_amount: 25000 })],
+    }), 2026, 11);
+    expect(r.committed).toBe(30000);
+    expect(r.expected).toBe(25000);
+    expect(r.gap).toBe(45000);
+  });
+
+  it('gap is target less committed and expected, never below zero', () => {
     const r = targetProgress(data({ budgets: [budget({})], sobs: [sob({})], proposals: [proposal({ total_amount: 40000 })] }), 2026, 11);
-    expect(r.gap).toBe(70000);
-    expect(r.gapAfterExpected).toBe(30000);
-    expect(r.pct).toBeCloseTo(30);
+    expect(r.gap).toBe(30000);
+    expect(r.pct).toBeCloseTo(70);
     const over = targetProgress(data({ budgets: [budget({ amount: 10000 })], sobs: [sob({})] }), 2026, 11);
     expect(over.gap).toBe(0);
   });

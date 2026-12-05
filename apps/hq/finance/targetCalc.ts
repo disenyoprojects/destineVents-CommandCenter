@@ -7,16 +7,19 @@
 //               their own) + retainer months due in the period, not billed yet
 //   Expected  = won quotations not billed yet, less retainer months already
 //               contracted for the same project
-//   Gap       = Target − Committed, never below zero — what is still to bill
-//               this period. Expected is shown beside it (gap after expected),
-//               not inside it: it is the all-time backlog of won work, not
-//               this period's, and would otherwise cover every month at once.
+//   Gap       = Target − Committed − Expected, never below zero
+//
+// This is the founder's formula (25 Nov): Sales Gap = Target − (bills sent
+// this month + retainer fees due + won quotations not yet billed), and the
+// Audit 2 acceptance example: target 100k, billed 30k, won-not-billed 25k →
+// gap 45k. Expected is the whole backlog of won work not yet billed, not only
+// this month's — the gap answers "how much more must still be sold".
 //
 // Each peso is counted once: a retainer month moves from "due" to "billed"
 // when its statement is sent (a draft still counts as due), and a won
 // quotation only counts the part no statement or retainer covers — matched
-// through its project, or for a retainer with no project, through its client. These definitions are the default until the
-// founder confirms them. Pure and DOM-free; unit-tested in targetCalc.test.ts.
+// through its project, or for a retainer with no project, through its client.
+// Pure and DOM-free; unit-tested in targetCalc.test.ts.
 import type { Budget, Contract, Invoice, Project, Proposal, SOB } from '@shared/types.ts';
 import { isBilledSOB } from './collectionsCalc.ts';
 import { billedRevenueItems } from './businessPL.ts';
@@ -39,9 +42,8 @@ export interface TargetProgress {
   retainersDue: number;
   committed: number;
   expected: number;
-  gap: number | null;               // target − committed
-  gapAfterExpected: number | null;  // what is left if all expected work is billed
-  pct: number | null;     // committed as a share of target
+  gap: number | null;     // target − committed − expected
+  pct: number | null;     // committed + expected as a share of target
 }
 
 const targets = (budgets: Budget[], year: number) =>
@@ -135,8 +137,7 @@ export function targetProgress(data: TargetData, year: number, month: number | n
     retainersDue,
     committed,
     expected,
-    gap: target == null ? null : Math.max(0, target - committed),
-    gapAfterExpected: target == null ? null : Math.max(0, target - committed - expected),
-    pct: target ? (committed / target) * 100 : null,
+    gap: target == null ? null : Math.max(0, target - committed - expected),
+    pct: target ? ((committed + expected) / target) * 100 : null,
   };
 }

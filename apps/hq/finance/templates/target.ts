@@ -16,24 +16,22 @@ export function targetPanelHTML(p: TargetProgress, scope: string, action: string
         Committed so far: <strong>${formatCurrency(p.committed)}</strong> · expected from won quotations: <strong>${formatCurrency(p.expected)}</strong>.</div>
     </div>`;
   }
-  const pct = p.pct == null ? '' : `${Math.round(p.pct)}% of target`;
+  const pct = p.pct == null ? '' : `${Math.round(p.pct)}%`;
   return `<div style="margin-bottom:20px">${head}
     <div class="finance-stat-grid">
       ${summaryCard('Target', p.target)}
       ${summaryCard('Committed', p.committed, {
         color: 'var(--green)',
-        sub: `${pct}${p.retainersDue ? ` · incl. ${formatCurrency(p.retainersDue)} retainers due` : ''}`,
+        sub: `${formatCurrency(p.billed)} billed · ${formatCurrency(p.retainersDue)} retainers due`,
       })}
       ${summaryCard('Expected', p.expected, { color: 'var(--blue)', sub: 'Won quotations not billed yet' })}
       ${summaryCard('Gap to target', p.gap ?? 0, {
         color: p.gap ? 'var(--red)' : 'var(--green)',
-        sub: !p.gap ? 'Target covered' : p.gapAfterExpected
-          ? `${formatCurrency(p.gapAfterExpected)} even if all expected is billed`
-          : 'Covered if expected work is billed',
+        sub: p.gap ? `Still to sell · ${pct} covered` : 'Target covered',
       })}
     </div>
     <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">
-      Committed = billed in this period + retainer months due and not billed yet. Gap = target − committed. Expected is all won work not billed yet, whenever it is billed.
+      Gap = target − (billed this period + retainer fees due, not yet billed + won quotations not yet billed). A retainer month counts once: as due until its statement is sent, then as billed.
     </div>
   </div>`;
 }
