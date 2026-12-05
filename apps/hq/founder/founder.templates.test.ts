@@ -50,3 +50,21 @@ describe('founderPageHTML', () => {
     expect(html).toContain('Gap to target');
   });
 });
+
+describe('teamHTML', () => {
+  it('shows on-time %, overdue and hours, and says when dates are estimated', async () => {
+    const { teamHTML } = await import('./founder.templates.ts');
+    const html = teamHTML({
+      tasksDone: 3, onTimePct: 50, estimatedCount: 1, overdueNow: 1, hours: 10,
+      people: [{ userId: 'b', name: 'Ben <Dev>', hours: 6, tasksDone: 1, overdue: 1 }],
+    }, 'Dec 2026');
+    expect(html).toContain('50%');
+    expect(html).toContain('Ben &lt;Dev&gt;');
+    expect(html).toContain('1 completion date is estimated');
+  });
+
+  it('says so when the Intern Center data could not be read', async () => {
+    const { teamHTML } = await import('./founder.templates.ts');
+    expect(teamHTML(null, 'Dec 2026')).toContain('could not be loaded');
+  });
+});

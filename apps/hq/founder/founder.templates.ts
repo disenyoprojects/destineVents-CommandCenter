@@ -4,6 +4,7 @@
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { FOUNDER_PERIODS, type FounderPeriod, type FounderView } from './founderCalc.ts';
+import type { TeamDelivery } from './teamCalc.ts';
 
 // Where each figure comes from: page / tab / sub-tab, opened by goToSource().
 export const SOURCES = {
@@ -149,7 +150,44 @@ function projectsHTML(v: FounderView): string {
     ${v.projects.length > rows.length ? `<div style="font-size:11px;margin-top:6px">${link(SOURCES.reports, `All ${v.projects.length} projects →`)}</div>` : ''}`, true);
 }
 
-export function founderPageHTML(v: FounderView, period: FounderPeriod, updatedAt: string): string {
+// Box ⑧ — from Intern Center tasks and timesheets. Null while loading or when
+// the Intern Center data couldn't be read.
+export function teamHTML(t: TeamDelivery | null, periodLabel: string): string {
+  if (!t) {
+    return box('Team delivery', escapeHtml(periodLabel),
+      '<div style="font-size:12px;color:var(--ink-3)">Intern Center data could not be loaded.</div>', true);
+  }
+  const onTime = t.onTimePct == null ? '—' : `${t.onTimePct.toFixed(0)}%`;
+  const note = t.estimatedCount
+    ? `<div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">${t.estimatedCount} completion date${t.estimatedCount !== 1 ? 's are' : ' is'} estimated (finished before HQ recorded completion dates).</div>`
+    : '';
+  const rows = t.people.length
+    ? t.people.map(p => `<tr><td>${escapeHtml(p.name)}</td><td class="amount-cell">${p.hours.toFixed(1)}</td>
+        <td class="amount-cell">${p.tasksDone}</td>
+        <td class="amount-cell" style="${p.overdue ? 'color:var(--red)' : ''}">${p.overdue}</td></tr>`).join('')
+    : '<tr><td colspan="4"><div class="empty-state">No tasks or approved hours in this period</div></td></tr>';
+  return box('Team delivery', `Intern Center · ${escapeHtml(periodLabel)}`, `
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px">
+      ${figureStatic('Tasks done on time', onTime, 'Of tasks with a due date')}
+      ${figureStatic('Tasks done', String(t.tasksDone))}
+      ${figureStatic('Overdue tasks', String(t.overdueNow), 'Open, past due · now', t.overdueNow ? 'var(--red)' : '')}
+      ${figureStatic('Hours logged', t.hours.toFixed(1), 'Approved timesheets')}
+    </div>
+    <div style="overflow-x:auto"><table class="ledger-table">
+      <thead><tr><th>Person</th><th>Hours</th><th>Tasks done</th><th>Overdue</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>${note}`, true);
+}
+
+// Intern Center lives in its own portal, so these figures aren't links.
+function figureStatic(label: string, value: string, sub = '', color = ''): string {
+  return `<div style="min-width:120px">
+    <div class="stat-label">${label}</div>
+    <div style="font-family:'Cormorant Garamond',serif;font-size:22px;font-weight:700${color ? `;color:${color}` : ''}">${value}</div>
+    ${sub ? `<div style="font-size:10.5px;color:var(--ink-3)">${sub}</div>` : ''}
+  </div>`;
+}
+
+export function founderPageHTML(v: FounderView, period: FounderPeriod, updatedAt: string, team: TeamDelivery | null = null): string {
   const periods = FOUNDER_PERIODS.map(p =>
     `<option value="${p.key}"${p.key === period ? ' selected' : ''}>${p.label}</option>`).join('');
   return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
@@ -164,5 +202,6 @@ export function founderPageHTML(v: FounderView, period: FounderPeriod, updatedAt
       ${profitHTML(v)}
       ${salesHTML(v)}
       ${projectsHTML(v)}
+      ${teamHTML(team, v.periodLabel)}
     </div>`;
 }
