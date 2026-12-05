@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
+import type { CashLedgerEntry, Client, Invoice, Project, SOB } from '@shared/types.ts';
 import {
   billedRevenueItems, businessPL, monthlyBusinessPL, projectGrossProfit, projectBilling, clientGrossProfit, type PLData,
 } from './businessPL.ts';
@@ -215,5 +215,20 @@ describe('clientGrossProfit — which clients really make money', () => {
       { client: 'No client', projects: 1, billed: 0, directCosts: 2000, grossProfit: -2000, marginPct: null, collected: 0 },
       { client: 'Bloom', projects: 1, billed: 30000, directCosts: 33000, grossProfit: -3000, marginPct: -10, collected: 0 },
     ]);
+  });
+});
+
+describe('clientGrossProfit — linked clients survive a rename', () => {
+  it('groups projects linked to the same client record under its current name', () => {
+    const linkedProjects = [
+      { id: 10, name: 'Website', client: 'Acme Corp', client_id: 3 },
+      { id: 11, name: 'App', client: 'ACME (old name)', client_id: 3 },
+    ] as unknown as Project[];
+    const clients = [{ id: 3, name: 'Acme Holdings' }] as unknown as Client[];
+    const row = (projectId: number, billed: number) =>
+      ({ projectId, name: '', code: '', billed, directCosts: 0, grossProfit: billed, marginPct: null, collected: 0 });
+    const rows = clientGrossProfit([row(10, 1000), row(11, 500)], linkedProjects, clients);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ client: 'Acme Holdings', projects: 2, billed: 1500 });
   });
 });

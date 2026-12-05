@@ -15,7 +15,7 @@
 // reported beside the P&L, never inside it — the founder wants business
 // performance and money received kept apart. The cash-basis P&L in
 // reportsCalc.ts stays as the second view.
-import type { CashLedgerEntry, Invoice, Project, SOB } from '@shared/types.ts';
+import type { CashLedgerEntry, Client, Invoice, Project, SOB } from '@shared/types.ts';
 import { calendarDay } from './arCalc.ts';
 import { collectionFor, isBilledSOB, isCoveredBySOB } from './collectionsCalc.ts';
 import { plSection, type PLSection } from './plCategories.ts';
@@ -268,13 +268,19 @@ export interface ClientGrossProfit {
 }
 
 // The same figures added up per client (handover §7: compare clients by
-// contribution, not just sales). A project's client is its own client field;
-// spelling differences in case or spacing are treated as one client.
-export function clientGrossProfit(rows: ProjectGrossProfit[], projects: Project[]): ClientGrossProfit[] {
+// contribution, not just sales). A project linked to a client record
+// (client_id, migration 029) is grouped by that client, under its current
+// name, so a rename doesn't split it; otherwise by the typed name, treating
+// differences in case or spacing as one client.
+export function clientGrossProfit(
+  rows: ProjectGrossProfit[], projects: Project[], clients: Client[] = [],
+): ClientGrossProfit[] {
   const byKey = new Map<string, ClientGrossProfit>();
   for (const r of rows) {
-    const name = projects.find(p => p.id === r.projectId)?.client?.trim() || 'No client';
-    const key = name.toLowerCase().replace(/\s+/g, ' ');
+    const project = projects.find(p => p.id === r.projectId);
+    const linked = project?.client_id != null ? clients.find(c => c.id === project.client_id) : undefined;
+    const name = linked?.name ?? (project?.client?.trim() || 'No client');
+    const key = linked ? `#${linked.id}` : name.toLowerCase().replace(/\s+/g, ' ');
     const cur = byKey.get(key) ?? { client: name, projects: 0, billed: 0, directCosts: 0, grossProfit: 0, marginPct: null, collected: 0 };
     byKey.set(key, {
       ...cur,

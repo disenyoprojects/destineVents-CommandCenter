@@ -121,6 +121,7 @@ export interface Proposal {
   prepared_by: string | null;
   notes: string | null;
   archived_at: string | null;
+  client_id?: number | null;   // migration 029: the client by id, kept from the name by a trigger
 }
 
 export interface ProposalLineItem {
@@ -182,6 +183,7 @@ export interface Invoice {
   // because it only exists once migration 021 has been run.
   sob_id?: number | null;
   created_at: string;
+  client_id?: number | null;   // migration 029: the client by id, kept from the name by a trigger
 }
 
 export interface Bill {
@@ -285,6 +287,7 @@ export interface Contract {
   monthly_fee?: number | null;
   billing_day?: number | null;
   term_months?: number | null;
+  client_id?: number | null;   // migration 029: the client by id, kept from the name by a trigger
 }
 
 export interface Document {
@@ -388,6 +391,7 @@ export interface SOB {
   billing_month?: string | null;
   archived_at: string | null;
   created_at: string;
+  client_id?: number | null;   // migration 029: the client by id, kept from the name by a trigger
 }
 
 export interface BirFiling {
@@ -415,6 +419,7 @@ export interface Project {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  client_id?: number | null;   // migration 029: the client by id, kept from the name by a trigger
 }
 
 export interface ImpactEntry {

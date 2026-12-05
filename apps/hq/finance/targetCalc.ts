@@ -82,7 +82,9 @@ function retainerBacklogByProject(contracts: Contract[], sobs: SOB[]): Map<numbe
   return backlog;
 }
 
-const clientKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+// By client record when linked (migration 029), otherwise by typed name.
+const clientKey = (name: string | null | undefined, id?: number | null) =>
+  id != null ? `#${id}` : (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // A retainer with no project can't be matched by project, so its billed and
 // still-to-bill amounts are matched to the won quotation by client instead.
@@ -91,7 +93,8 @@ function unlinkedRetainerByClient(contracts: Contract[], sobs: SOB[]): Map<strin
   for (const c of contracts.filter(x => !x.archived_at && isRetainer(x) && x.project_id == null)) {
     const billed = sobs.filter(s => s.contract_id === c.id && isBilledSOB(s)).reduce((sum, s) => sum + (s.total_amount || 0), 0);
     const amount = billed + unbilledMonths(c, sobs, false).length * (c.monthly_fee ?? 0);
-    covered.set(clientKey(c.client), (covered.get(clientKey(c.client)) ?? 0) + amount);
+    const key = clientKey(c.client, c.client_id);
+    covered.set(key, (covered.get(key) ?? 0) + amount);
   }
   return covered;
 }
@@ -112,7 +115,7 @@ function expectedFromWon(data: TargetData): number {
       const viaProject = project ? (billedByProject.get(project.id) ?? 0) + (backlog.get(project.id) ?? 0) : 0;
       // Each unlinked retainer peso covers one quotation only.
       const left = Math.max(0, quoted - viaProject);
-      const key = clientKey(p.client);
+      const key = clientKey(p.client, p.client_id);
       const viaClient = Math.min(left, byClient.get(key) ?? 0);
       if (viaClient) byClient.set(key, (byClient.get(key) ?? 0) - viaClient);
       return sum + left - viaClient;

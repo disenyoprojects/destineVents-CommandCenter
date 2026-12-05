@@ -8,7 +8,7 @@ import { escapeHtml } from '@shared/utils/helpers.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { downloadCSV, downloadExcel, printHTML } from '@shared/utils/exportUtils.ts';
 import { toast } from '@hq/core/ui.ts';
-import { _ledger, _accounts, _founderCapital, _projects, _sobs, _invoices, _userRole } from '@hq/core/state.ts';
+import { _ledger, _accounts, _founderCapital, _projects, _sobs, _invoices, _userRole, _clients } from '@hq/core/state.ts';
 import {
   profitAndLoss, cashFlowStatement, monthlySummary,
   revenueByCategory, expenseByCategory, filterEntries, availableYears,
@@ -274,7 +274,7 @@ function _projectHTML(): string {
 // The same figures per client, so clients are compared by what they
 // contribute rather than by sales alone (handover §7).
 function _clientProfitHTML(rows: ReturnType<typeof projectGrossProfit>): string {
-  const clients = clientGrossProfit(rows, _projects);
+  const clients = clientGrossProfit(rows, _projects, _clients);
   if (!clients.length) return '';
   const pct = (x: number | null) => (x == null ? '—' : `${x.toFixed(1)}%`);
   return `<div class="card-title" style="margin:20px 0 8px">By client</div>
@@ -433,7 +433,7 @@ function _csvRows(): (string | number)[][] {
         rows.push([r.name, r.code, r.billed, r.directCosts, r.grossProfit,
           r.marginPct == null ? '' : `${r.marginPct.toFixed(1)}%`, r.collected]));
       rows.push([], ['BY CLIENT'], ['Client', 'Projects', 'Billed', 'Direct Costs', 'Gross Profit', 'Margin %', 'Collected']);
-      clientGrossProfit(projectRows, _projects).forEach(c =>
+      clientGrossProfit(projectRows, _projects, _clients).forEach(c =>
         rows.push([c.client, c.projects, c.billed, c.directCosts, c.grossProfit,
           c.marginPct == null ? '' : `${c.marginPct.toFixed(1)}%`, c.collected]));
       break;
