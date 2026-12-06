@@ -394,22 +394,22 @@
 
       <!-- Sub-nav -->
       <div class="sub-tabs" id="receivables-subtabs">
-        <div class="sub-tab active" onclick="showReceivablesTab('overview',this)">Overview</div>
-        <div class="sub-tab" onclick="showReceivablesTab('collections',this)">Collections</div>
-        <div class="sub-tab" onclick="showReceivablesTab('sob',this)">Statement of Billing</div>
-        <div class="sub-tab" onclick="showReceivablesTab('invoice',this)">Invoices</div>
-        <div class="sub-tab" onclick="showReceivablesTab('or',this)">Official Receipts</div>
+        <div class="sub-tab active" onclick="showReceivablesTab('collections',this)">Collections</div>
+        <div class="sub-tab" onclick="showReceivablesTab('sob',this)">Statements</div>
+        <div class="sub-tab" onclick="showReceivablesTab('invoice',this)">Receipts</div>
       </div>
 
-      <!-- Overview tab -->
-      <div class="rtab active" id="rtab-overview">
+      <!-- Former Overview tab (project pipeline with manual stage buttons). Not
+           shown: billing starts from the project, and Collections is the
+           summary. Kept in the page so its renderer has somewhere to write. -->
+      <div class="rtab" id="rtab-overview" hidden>
         <div id="receivables-stats" style="margin-bottom:16px"></div>
         <div id="ar-pipeline"></div>
         <div id="ar-recent-payments" style="margin-top:16px"></div>
       </div>
 
       <!-- Collections tab: every statement — billed, collected, owed, who to chase -->
-      <div class="rtab" id="rtab-collections">
+      <div class="rtab active" id="rtab-collections">
         <div id="collections-stats" style="margin-bottom:12px"></div>
         <div id="collections-retainers"></div>
         <div id="collections-filters" class="flex-gap" style="gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
@@ -450,11 +450,10 @@
             <tbody id="ar-tbody"></tbody>
           </table>
         </div>
-      </div>
 
-      <!-- Official Receipts tab -->
-      <div class="rtab" id="rtab-or">
-        <div class="page-actions">
+        <!-- Paid receipts (official receipts), under the same tab -->
+        <div class="page-actions" style="margin-top:22px">
+          <div class="card-title" style="margin:0">Paid — official receipts</div>
           <div id="or-summary" style="font-size:11px;color:var(--ink-3)"></div>
         </div>
         <div style="border:1px solid var(--ink-4);overflow:hidden">
@@ -465,7 +464,6 @@
           <div id="or-pagination"></div>
         </div>
       </div>
-
     </div>
 
     <!-- Payables — sub-tabs for Expenses and Purchase Orders -->

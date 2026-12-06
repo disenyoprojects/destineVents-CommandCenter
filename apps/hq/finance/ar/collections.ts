@@ -29,6 +29,9 @@ import { printOfficialReceipt } from './ar.ts';
 import { loadFinance } from '../finance.ts';
 
 let _filter: CollectionsFilter = 'attention';
+// Until someone picks a filter, an empty "Needs attention" falls back to Open
+// rather than showing an empty table.
+let _filterChosen = false;
 let _payingSOBId: number | null = null;
 let _followUpSOBId: number | null = null;
 
@@ -75,7 +78,9 @@ export function renderCollections() {
   const counts = Object.fromEntries(
     COLLECTIONS_FILTERS.map(f => [f.key, rows.filter(r => matchesCollectionsFilter(r, f.key)).length]),
   ) as Record<CollectionsFilter, number>;
-  filterEl.innerHTML = collectionsFilterHTML(_filter, counts);
+  if (!_filterChosen && _filter === 'attention' && counts.attention === 0) _filter = 'open';
+  filterEl.innerHTML = collectionsFilterHTML(_filter, counts)
+    + `<button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="openAddSOB()">+ New statement</button>`;
 
   const visible = rows.filter(r => matchesCollectionsFilter(r, _filter));
   tbodyEl.innerHTML = visible.length
@@ -90,6 +95,7 @@ export function renderCollections() {
 
 export function setCollectionsFilter(filter: CollectionsFilter) {
   _filter = filter;
+  _filterChosen = true;
   renderCollections();
 }
 

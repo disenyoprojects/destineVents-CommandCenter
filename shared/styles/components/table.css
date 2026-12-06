@@ -31,7 +31,7 @@
 
 .project-name { font-weight:500; color:var(--ink); font-size:13px; }
 .project-client { font-size:10.5px; color:var(--ink-3); margin-top:2px; }
-.project-value,.amount-cell { font-weight:600; color:var(--ink); font-family:'Cormorant Garamond',serif; font-size:15px; }
+.project-value,.amount-cell { font-weight:600; color:var(--ink); font-family:'Cormorant Garamond',serif; font-size:15px; font-variant-numeric:lining-nums tabular-nums; }
 
 /* Intern table overrides via context */
 .intern-table-wrap {

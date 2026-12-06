@@ -47,7 +47,7 @@ export { toggleActionMenu } from '@shared/components/actionMenu.ts';
 // ── Sub-module imports (circular refs are safe — used only in function bodies)
 import {
   renderAR, renderARPipeline, renderReceivablesDashboard, renderOfficialReceipts,
-  togglePaidInvoices, setInvoicePage, setORPage,
+  setORPage,
   toggleArchivedInvoices, openAddInvoice, openEditInvoice,
   saveInvoice, handleDeleteInvoice, openDuplicateInvoice, printInvoice,
   archiveInvoice, restoreInvoice, addInvoiceRow, recalcInvoice,
@@ -101,7 +101,7 @@ import {
 // ── Re-export everything app.ts expects from a single finance entry point ─────
 export {
   renderAR, renderARPipeline, renderReceivablesDashboard, renderOfficialReceipts,
-  togglePaidInvoices, setInvoicePage, setORPage,
+  setORPage,
   toggleArchivedInvoices, openAddInvoice, openEditInvoice,
   saveInvoice, handleDeleteInvoice, openDuplicateInvoice, printInvoice,
   archiveInvoice, restoreInvoice, addInvoiceRow, recalcInvoice,

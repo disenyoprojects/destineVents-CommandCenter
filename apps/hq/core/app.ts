@@ -63,7 +63,7 @@ import {
   openARProjectSOB, advanceARProjectStage,
   sendInvoiceEmail, printOfficialReceipt, openPaymentHistory,
   toggleActionMenu,
-  togglePaidInvoices, setInvoicePage, setORPage,
+  setORPage,
   showReceivablesTab, showPayablesTab, showAnalysisTab,
   showBIRTab, renderBIRReports,
   setBIRReportPeriod, setBIRReportYear, setBIRReportMonth, setBIRReportQuarter,
@@ -537,7 +537,6 @@ declare global {
     openARProjectSOB: typeof openARProjectSOB; advanceARProjectStage: typeof advanceARProjectStage;
     sendInvoiceEmail: typeof sendInvoiceEmail; printOfficialReceipt: typeof printOfficialReceipt;
     openPaymentHistory: typeof openPaymentHistory; toggleActionMenu: typeof toggleActionMenu;
-    togglePaidInvoices: typeof togglePaidInvoices; setInvoicePage: typeof setInvoicePage;
     setORPage: typeof setORPage; setSOBPage: typeof setSOBPage;
     showReceivablesTab: typeof showReceivablesTab; showAnalysisTab: typeof showAnalysisTab;
     openAddBill: typeof openAddBill; saveBill: typeof saveBill;
@@ -646,7 +645,7 @@ Object.assign(window, {
   openARProjectSOB, advanceARProjectStage,
   sendInvoiceEmail, printOfficialReceipt, openPaymentHistory,
   toggleActionMenu,
-  togglePaidInvoices, setInvoicePage, setORPage,
+  setORPage,
   showReceivablesTab, showAnalysisTab,
   openAddBill, openEditBill, handleDeleteBill, saveBill,
   openUploadReceipt, openBillReceipt,

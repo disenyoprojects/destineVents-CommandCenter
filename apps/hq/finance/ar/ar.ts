@@ -52,22 +52,8 @@ function overpaysStatement(invoice: Partial<Invoice>, amount: number): string | 
 let _editingInvoiceId: number | null   = null;
 let _showArchivedInvoices              = false;
 let _pendingSOBConvertId: number | null = null;
-let _showPaidInvoices                  = false;
-let _paidInvoicePage                   = 1;
 let _orPage                            = 1;
-const INVOICE_PAGE_SIZE                = 10;
 const OR_PAGE_SIZE                     = 10;
-
-export function togglePaidInvoices() {
-  _showPaidInvoices = !_showPaidInvoices;
-  _paidInvoicePage  = 1;
-  renderAR(_invoices);
-}
-
-export function setInvoicePage(page: number) {
-  _paidInvoicePage = page;
-  renderAR(_invoices);
-}
 
 export function setORPage(page: number) {
   _orPage = page;
@@ -222,32 +208,10 @@ export function renderAR(invoices: Invoice[]) {
        ${cancelled.map(i => invoiceRowHTML(i, _sobs, !!APP_SETTINGS.banking.bpiQrImageUrl)).join('')}`
     : '';
 
-  // Paid group: collapsible + paginated
-  const paidTotal  = paid.reduce((s, i) => s + i.amount, 0);
-  const pStart     = (_paidInvoicePage - 1) * INVOICE_PAGE_SIZE;
-  const paidPage   = paid.slice(pStart, pStart + INVOICE_PAGE_SIZE);
-  const pagBar     = paginationBar(_paidInvoicePage, paid.length, INVOICE_PAGE_SIZE, 'setInvoicePage');
-
-  const paidHeader = `
-    <tr style="background:var(--linen-2);cursor:pointer;user-select:none" onclick="togglePaidInvoices()">
-      <td colspan="7" style="padding:8px 14px">
-        <div style="display:flex;align-items:center;gap:10px">
-          <span style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)">${_showPaidInvoices ? '▾' : '▸'} Paid (${paid.length})</span>
-          ${paid.length > 0 ? `<span style="font-size:12px;color:var(--green);font-family:'Cormorant Garamond',serif;font-weight:700">${formatCurrency(paidTotal)}</span>` : ''}
-          <span style="font-size:10px;color:var(--ink-3);margin-left:auto">${_showPaidInvoices ? 'click to collapse' : 'click to expand'}</span>
-        </div>
-      </td>
-    </tr>`;
-
-  const paidRows = _showPaidInvoices && paid.length > 0
-    ? paidPage.map(i => invoiceRowHTML(i, _sobs, !!APP_SETTINGS.banking.bpiQrImageUrl)).join('')
-    : '';
-
-  const pagRow = _showPaidInvoices && pagBar
-    ? `<tr><td colspan="7" style="padding:0">${pagBar}</td></tr>`
-    : '';
-
-  gEl('ar-tbody').innerHTML = activeRows + cancelledRows + paidHeader + paidRows + pagRow;
+  // Paid receipts are listed once, under "Paid — official receipts" on the
+  // same Receipts tab, so they're not repeated here as a collapsed group.
+  gEl('ar-tbody').innerHTML = activeRows + cancelledRows
+    || '<tr><td colspan="7"><div class="empty-state">No open receipts — paid ones are listed below</div></td></tr>';
 
   // ── Recent Payments ────────────────────────────────────────────────────────
   const recentPayEl = document.getElementById('ar-recent-payments');
