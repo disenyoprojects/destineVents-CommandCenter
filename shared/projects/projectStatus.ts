@@ -106,3 +106,16 @@ export function completionWarning(project: Project, invoices: Invoice[]): string
 
   return `${formatCurrency(received)} of ${formatCurrency(Math.max(value, billed))} has been receipted on this project, leaving ${formatCurrency(shortfall)} uncollected.`;
 }
+
+// Where a payment moves a project (paid against its statements and receipts):
+// some paid → 'Payment', all paid → 'Official Receipt' — every payment has its
+// receipt by then. Never 'Completed' (being paid doesn't mean the work is
+// finished — handover §2; that stays a person's choice), never backwards, and
+// never anything for a project outside the pipeline or already Completed.
+// Returns the new status, or null to leave it.
+export function stageAfterPayment(current: string, billed: number, collected: number): ProjectStatus | null {
+  const now = pipelineIndex(current);
+  if (now < 0 || current === 'Completed' || billed <= 0 || collected <= 0) return null;
+  const target: ProjectStatus = collected >= billed ? 'Official Receipt' : 'Payment';
+  return pipelineIndex(target) > now ? target : null;
+}

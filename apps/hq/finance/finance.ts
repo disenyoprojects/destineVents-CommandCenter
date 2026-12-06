@@ -28,6 +28,7 @@ import { cashPosition, founderEquity, INTERNAL_CATEGORIES } from './ledgerCalc.t
 import { monthlySummary, expenseByCategory, revenueByCategory, filterEntries } from './reportsCalc.ts';
 import { projectBilling, projectGrossProfit } from './businessPL.ts';
 import { financeSnapshot } from './snapshotCalc.ts';
+import { syncProjectStagesWithPayments } from './projectProgress.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
 import { snapshotHTML } from './templates/snapshot.ts';
 import { calendarDay } from './arCalc.ts';
@@ -183,6 +184,8 @@ export async function loadFinance() {
   setPaymentsToReview(toReview || []);
   setContracts(contracts || []);
   setProposals(proposals || []);
+  // Before drawing, so every screen shows the project's up-to-date status.
+  await syncProjectStagesWithPayments();
   renderFinanceOverview(_invoices, _bills);
   renderReceivablesDashboard();
   renderARPipeline();

@@ -3,7 +3,7 @@ import type { Invoice, Project } from '@shared/types.ts';
 import {
   PROJECT_PIPELINE, isDocumentDerived, isInFlight, pipelineIndex,
   statusOptions, completionWarning,
-} from './projectStatus.ts';
+ stageAfterPayment } from './projectStatus.ts';
 
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1, name: 'DTI Summit', code: 'PRJ-2026-001', proposal_id: null,
@@ -112,5 +112,25 @@ describe('completionWarning', () => {
       invoice({ id: 3, status: 'Paid', amount: 400000, archived_at: '2026-02-01' }),
     ];
     expect(completionWarning(project(), noise)).toMatch(/No invoice has ever been raised/);
+  });
+});
+
+describe('stageAfterPayment — a payment moves the project forward', () => {
+  it('part-paid → Payment, paid in full → Official Receipt', () => {
+    expect(stageAfterPayment('Statement of Billing', 20000, 8000)).toBe('Payment');
+    expect(stageAfterPayment('Statement of Billing', 20000, 20000)).toBe('Official Receipt');
+    expect(stageAfterPayment('Payment', 20000, 20000)).toBe('Official Receipt');
+  });
+
+  it('never moves backwards, never to Completed, never touches a Completed project', () => {
+    expect(stageAfterPayment('Official Receipt', 20000, 8000)).toBeNull();
+    expect(stageAfterPayment('Completed', 20000, 20000)).toBeNull();
+    expect(stageAfterPayment('Payment', 20000, 8000)).toBeNull();
+  });
+
+  it('does nothing when nothing is billed or paid, or for a status outside the pipeline', () => {
+    expect(stageAfterPayment('Statement of Billing', 0, 0)).toBeNull();
+    expect(stageAfterPayment('Statement of Billing', 20000, 0)).toBeNull();
+    expect(stageAfterPayment('Lead', 20000, 20000)).toBeNull();
   });
 });
