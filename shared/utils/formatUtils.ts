@@ -1,6 +1,14 @@
+// Pesos to the centavo: whole amounts stay whole (₱1,500), anything with
+// centavos shows exactly two (₱8,985.50), and the minus sign comes first
+// (-₱1,588.29). Averages used to print as ₱10,573.786.
 export function formatCurrency(n: any): string {
-  const v = +n || 0;
-  return '₱' + v.toLocaleString('en-PH');
+  const v = Math.round((+n || 0) * 100) / 100;
+  const whole = Number.isInteger(v);
+  const text = Math.abs(v).toLocaleString('en-PH', {
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return `${v < 0 ? '-' : ''}₱${text}`;
 }
 
 export function formatNumber(n: any): string {

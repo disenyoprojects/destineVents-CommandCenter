@@ -1,6 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import { formatCurrency, formatBytes, formatPercentage, capitalize, pluralize } from './formatUtils.ts';
 
+describe('formatCurrency — to the centavo', () => {
+  it('keeps whole pesos whole, shows two decimals otherwise, and puts the minus first', () => {
+    expect(formatCurrency(1500)).toBe('₱1,500');
+    expect(formatCurrency(8985.5)).toBe('₱8,985.50');
+    expect(formatCurrency(10573.786)).toBe('₱10,573.79');
+    expect(formatCurrency(-1588.286)).toBe('-₱1,588.29');
+    expect(formatCurrency(-0.001)).toBe('₱0');
+  });
+});
+
 describe('formatCurrency', () => {
   it('formats a positive number with peso sign', () => {
     expect(formatCurrency(1000)).toContain('₱');
