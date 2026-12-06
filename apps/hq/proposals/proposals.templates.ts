@@ -23,9 +23,16 @@ function displayDate(val: string | null | undefined): string {
 // A Draft wants sending; a Won one wants converting — unless it already has
 // been, in which case the button would only ever produce the "already the
 // project …" refusal, so it points at that project instead.
+// The one next step for each status: a draft is sent, a sent quotation is
+// won (lost/expired live in the ⋯ menu), a won one becomes or opens its
+// project. canTransition() also says yes for "Sent → Sent", so it's checked
+// against the status actually changing.
 function proposalPrimaryAction(p: Proposal, projects: Project[]): string {
-  if (canTransition('quotation', p.status, 'Sent'))
+  if (p.status !== 'Sent' && canTransition('quotation', p.status, 'Sent'))
     return `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--blue)" onclick="markQuotationSent(${p.id})">Mark Sent</button>`;
+
+  if (p.status === 'Sent')
+    return `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--green)" onclick="markQuotationOutcome(${p.id},'Won')">Mark Won</button>`;
 
   if (p.status !== 'Won') return '';
 
@@ -40,11 +47,11 @@ export function proposalRowHTML(p: Proposal, projects: Project[] = []): string {
   const displayValue = proposalValue(p);
   return `
     <tr>
-      <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(p.quo_number ?? '—')}</td>
+      <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${escapeHtml(p.quo_number ?? '—')}</td>
       <td><div class="project-name">${escapeHtml(p.name)}</div><div class="project-client">${escapeHtml(p.client ?? '')}</div></td>
       <td class="project-value">${formatCurrency(displayValue)}</td>
-      <td style="font-size:11px;color:var(--ink-3)">${displayDate(p.sent)}</td>
-      <td style="font-size:11px;color:var(--ink-3)">${displayDate(p.followup)}</td>
+      <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${displayDate(p.sent)}</td>
+      <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${displayDate(p.followup)}</td>
       <td><span class="badge badge-${statusClass(p.status)}">${escapeHtml(p.status)}</span></td>
       <td style="text-align:right;width:1%;white-space:nowrap">
         <div class="flex-gap" style="gap:4px;justify-content:flex-end">
@@ -52,7 +59,8 @@ export function proposalRowHTML(p: Proposal, projects: Project[] = []): string {
           ${actionMenuHTML(`
             <button role="menuitem" onclick="printQuotation(${p.id})">PDF</button>
             <button role="menuitem" onclick="sendQuotationEmail(${p.id})">Email</button>
-            ${p.status === 'Sent' ? `<button role="menuitem" onclick="emailQuotationFollowUp(${p.id})">Follow up (Gmail)</button>` : ''}
+            ${p.status === 'Sent' ? `<button role="menuitem" onclick="emailQuotationFollowUp(${p.id})">Follow up (Gmail)</button>
+            <button role="menuitem" onclick="markQuotationOutcome(${p.id},'Lost')">Mark Lost</button>` : ''}
             <button role="menuitem" onclick="openEditProposal(${p.id})">Edit</button>
             <button role="menuitem" onclick="openDocActivityLog('quotation',${p.id},${jsArg(p.quo_number ?? String(p.id))})">Activity Log</button>
             <div class="action-menu-sep"></div>

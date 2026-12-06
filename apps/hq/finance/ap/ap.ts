@@ -148,14 +148,16 @@ export function renderAP(bills: Bill[]) {
           <option value="">All Statuses</option>
           ${AP_STATUSES.map(s => `<option${_apFilterStatus === s ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('')}
         </select>
-        <input class="form-input" id="ap-filter-from" type="date" value="${_apFilterDateFrom}" onchange="setApFilter()" title="From date" style="width:140px"/>
-        <input class="form-input" id="ap-filter-to"   type="date" value="${_apFilterDateTo}"   onchange="setApFilter()" title="To date"   style="width:140px"/>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">From
+          <input class="form-input" id="ap-filter-from" type="date" value="${_apFilterDateFrom}" onchange="setApFilter()" style="width:140px"/></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">To
+          <input class="form-input" id="ap-filter-to"   type="date" value="${_apFilterDateTo}"   onchange="setApFilter()" style="width:140px"/></label>
         ${hasFilters ? `<button class="btn btn-ghost" onclick="clearApFilters()" style="font-size:12px">Clear filters</button>` : ''}
       </div>
       <button class="btn btn-primary" onclick="openAddBill()">+ New Expense</button>
     </div>
 
-    <div style="border:1px solid var(--ink-4);overflow:hidden">
+    <div style="border:1px solid var(--ink-4);overflow-x:auto">
       <table class="ledger-table">
         <thead>
           <tr>
@@ -301,10 +303,12 @@ export async function submitBillForApproval(id: number) {
   loadFinance();
 }
 
-export function approveBill(id: number) {
+export async function approveBill(id: number) {
   const b = _bills.find(x => x.id === id);
   if (!b) return;
   _approvingBillId = id;
+  // Usually the person clicking is the approver; they can still change it.
+  const me = b.approved_by ? null : await getCurrentUser();
   openModal('Approve Expense', `
     <div style="margin-bottom:14px;font-size:13px;color:var(--ink-2)">
       Approving expense from <strong>${escapeHtml(b.vendor ?? b.payee)}</strong><br>
@@ -313,7 +317,7 @@ export function approveBill(id: number) {
     <div class="form-grid">
       <div class="form-group full">
         <div class="form-label">Approved By *</div>
-        <input class="form-input" id="ap-approver" value="${escapeHtml(b.approved_by ?? '')}" placeholder="Name of approver"/>
+        <input class="form-input" id="ap-approver" value="${escapeHtml(b.approved_by ?? me?.name ?? '')}" placeholder="Name of approver"/>
       </div>
     </div>`, saveApproveBill, 'Approve');
 }

@@ -24,6 +24,7 @@ import {
   quoLineRowHTML,
 } from './proposals.templates.ts';
 import { openEmailCompose } from '@hq/google/google.ts';
+import { todayISO } from '@shared/utils/dateUtils.ts';
 
 const gEl  = (id: string) => document.getElementById(id)!;
 
@@ -287,11 +288,32 @@ export async function markQuotationSent(id: number) {
     toast(`A ${p.status} quotation cannot be marked as sent`, 'error');
     return;
   }
-  const ok = await updateProposal(id, { status: 'Sent' } as Partial<Proposal>);
+  // Record the day it went out, unless one was typed in already — the Sent
+  // column and the follow-up reminder both read it.
+  const ok = await updateProposal(id, { status: 'Sent', sent: p.sent || todayISO() } as Partial<Proposal>);
   if (!ok) return;                      // updateProposal already explains why
   toast(`${p.quo_number ?? 'Quotation'} marked as sent`, 'success');
   const user = await getCurrentUser();
   await logDocActivity('quotation', id, p.quo_number ?? null, 'sent', user?.name ?? user?.email ?? null);
+  loadProposals();
+}
+
+// Won or Lost, straight from the list — before, the only way was Edit and
+// changing the status there. Winning doesn't create the project by itself;
+// the row then offers "→ Project", the existing conversion.
+export async function markQuotationOutcome(id: number, outcome: 'Won' | 'Lost') {
+  const p = _proposals.find(x => x.id === id);
+  if (!p) return;
+  if (!canTransition('quotation', p.status, outcome) || p.status === outcome) {
+    toast(`A ${p.status} quotation cannot be marked ${outcome.toLowerCase()}`, 'error');
+    return;
+  }
+  if (!confirm(`Mark ${p.quo_number ?? 'this quotation'} as ${outcome}?`)) return;
+  const ok = await updateProposal(id, { status: outcome } as Partial<Proposal>);
+  if (!ok) return;                      // updateProposal already explains why
+  toast(`${p.quo_number ?? 'Quotation'} marked as ${outcome.toLowerCase()}`, 'success');
+  const user = await getCurrentUser();
+  await logDocActivity('quotation', id, p.quo_number ?? null, 'updated', user?.name ?? user?.email ?? null, `Marked ${outcome}`);
   loadProposals();
 }
 

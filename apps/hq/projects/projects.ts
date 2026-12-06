@@ -9,7 +9,7 @@ import { fetchProposals, proposalValue, updateProposal } from '@hq/proposals/pro
 import { renderProposals } from '@hq/proposals/proposals.ts';
 import { fetchInvoices } from '@hq/finance/financeService.ts';
 import { fetchSOBs } from '@hq/finance/sobService.ts';
-import { _clients, _proposals, _projects, setClients, setProjects, setProposals } from '@hq/core/state.ts';
+import { _clients, _proposals, _projects, setClients, setProjects, setProposals, setSOBs } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
 import type { Invoice, Project } from '@shared/types.ts';
 import { completionWarning } from '@shared/projects/projectStatus.ts';
@@ -199,6 +199,9 @@ export async function openProjectDetail(id: number) {
     gEl('modal-body').innerHTML = '<div style="padding:16px;color:var(--red);font-size:12px">Failed to load project data. Please try again.</div>';
     return;
   }
+  // Fresh statements for the "Raise statement of billing" button, which numbers
+  // the new one from them — Finance may not have been opened yet.
+  setSOBs(sobs || []);
   gEl('modal-body').innerHTML = projectDetailHTML(p, proposals, invoices, sobs);
 }
 

@@ -72,3 +72,12 @@ describe('proposalRowHTML — Gmail follow-up', () => {
     expect(proposalRowHTML(proposal({ status: 'Draft' }), [])).not.toContain('emailQuotationFollowUp(');
   });
 });
+
+describe('proposalRowHTML — the next step for a sent quotation', () => {
+  it('offers Mark Won, not Mark Sent, and Mark Lost in the menu', () => {
+    const html = proposalRowHTML(proposal({ status: 'Sent' }), []);
+    expect(html).not.toContain('markQuotationSent(');
+    expect(html).toContain("markQuotationOutcome(1,'Won')".replace('1', String(proposal({}).id)));
+    expect(html).toContain("'Lost')");
+  });
+});

@@ -416,7 +416,7 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
   const activity = [
     ...invoices.map(i => ({
       text: i.status === 'Paid'
-        ? `Payment received — ${escapeHtml(i.client ?? '')} · ${formatCurrency(i.amount)}`
+        ? `Payment received — ${escapeHtml(i.client ?? '')}`
         : `Invoice ${escapeHtml(i.or_num)} issued — ${escapeHtml(i.client ?? '')}`,
       time: i.status === 'Paid' ? (i.payment_date || i.date || i.created_at || '') : (i.created_at || i.date || ''),
       dot: i.status === 'Paid' ? 'green' : i.status === 'Overdue' ? 'red' : 'blue',
@@ -449,7 +449,7 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
       : activity.map(a => `
         <div class="activity-item">
           <div class="activity-dot ${a.dot}"></div>
-          <div style="flex:1"><div class="activity-text">${a.text}</div><div class="activity-time">${displayDate(a.time)}</div></div>
+          <div style="flex:1"><div class="activity-text">${a.text}</div><div class="activity-time">${displayDate(calendarDay(a.time) ?? a.time)}</div></div>
           ${a.sub ? `<div style="font-family:'Cormorant Garamond',serif;font-size:13px;font-weight:600;color:var(--ink-2)">${a.sub}</div>` : ''}
         </div>`).join('');
   }

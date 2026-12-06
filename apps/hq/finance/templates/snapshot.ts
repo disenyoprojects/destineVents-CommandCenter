@@ -19,7 +19,8 @@ export function snapshotHTML(s: FinanceSnapshot): string {
   const gapCard = s.gap == null
     ? card('Gap to Target', '—', 'No target set', 'var(--ink-3)')
     : card('Gap to Target', money(s.gap), s.gap > 0 ? 'Still to sell this month' : 'Target covered', s.gap > 0 ? 'var(--red)' : 'var(--green)');
-  return `<div class="kpi-board" style="margin-bottom:20px">
+  // Ten cards: five to a row on a laptop, so none is left alone on a last row.
+  return `<div class="kpi-board" style="margin-bottom:20px;grid-template-columns:repeat(auto-fill, minmax(150px, 1fr))">
     <div class="kpi-group-label">Snapshot<span class="kpi-group-source">Billed ≠ collected ≠ contracted — each shown on its own</span></div>
     ${card('Cash Collected This Month', money(s.cashCollectedThisMonth), 'From clients · Cash Ledger', 'var(--green)')}
     ${card('Billed This Month', money(s.billedThisMonth), 'Statements sent')}

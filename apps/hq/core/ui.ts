@@ -12,6 +12,9 @@ export function openModal(title: string, bodyHTML: string, onSave: (() => void) 
   document.getElementById('modal-body')!.innerHTML = bodyHTML;
   document.getElementById('modal-overlay')!.classList.add('open');
   _onSave = onSave;
+  // A read-only window (its one button is "Close") needs no Cancel beside it.
+  const cancelBtn = document.getElementById('modal-cancel-btn');
+  if (cancelBtn) cancelBtn.style.display = saveLabel === 'Close' ? 'none' : '';
   const saveBtn = document.getElementById('modal-save-btn');
   if (saveBtn) {
     saveBtn.textContent = saveLabel;

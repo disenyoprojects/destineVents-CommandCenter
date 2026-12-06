@@ -110,8 +110,8 @@ function sobFormHTML(s: Partial<SOB> = {}, items: SOBLineItem[] = []) {
     <div class="form-group"><div class="form-label">Due Date</div><input class="form-input" id="sob-due" type="date" value="${toISODate(s.due_date)}"/></div>
     <div class="form-group full"><div class="form-label">Project (optional)</div><select class="form-input" id="sob-project">${projectOpts}</select></div>
     <div class="form-group full"><div class="form-label">Description (optional)</div><textarea class="form-input" id="sob-desc" rows="2" placeholder="Brief description of services billed">${escapeHtml(s.description || '')}</textarea></div>
-    <div class="form-group"><div class="form-label">Replaced by (if superseded)</div><select class="form-input" id="sob-superseded-by">${replacementOpts}</select></div>
-    <div class="form-group"><div class="form-label">Outcome note</div><input class="form-input" id="sob-outcome-note" value="${escapeHtml(s.outcome_note || '')}" placeholder="Why it was cancelled or amended"/></div>
+    ${s.id ? `<div class="form-group"><div class="form-label">Replaced by (if superseded)</div><select class="form-input" id="sob-superseded-by">${replacementOpts}</select></div>
+    <div class="form-group"><div class="form-label">Outcome note</div><input class="form-input" id="sob-outcome-note" value="${escapeHtml(s.outcome_note || '')}" placeholder="Why it was cancelled or amended"/></div>` : ''}
   </div>
 
   <div style="margin-top:18px">
@@ -422,8 +422,9 @@ export async function saveSOB() {
   // Migration 021 columns: only sent when set, or when clearing a value the
   // statement already had, so saving still works before the migration is run.
   const existing      = editingSOB();
-  const outcomeNote   = (document.getElementById('sob-outcome-note') as HTMLInputElement).value.trim();
-  const supersededRaw = (document.getElementById('sob-superseded-by') as HTMLSelectElement).value;
+  // Only on an existing statement's form — a new one has nothing to replace.
+  const outcomeNote   = (document.getElementById('sob-outcome-note') as HTMLInputElement | null)?.value.trim() ?? '';
+  const supersededRaw = (document.getElementById('sob-superseded-by') as HTMLSelectElement | null)?.value ?? '';
   if (outcomeNote || existing?.outcome_note)   payload.outcome_note  = outcomeNote || null;
   if (supersededRaw || existing?.superseded_by) payload.superseded_by = supersededRaw ? +supersededRaw : null;
   if (payload.status === 'Superseded' && !supersededRaw && !outcomeNote) {

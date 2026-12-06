@@ -5,6 +5,7 @@ import { escapeHtml, jsArg } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { _userRole } from '../../core/state.ts';
+import { actionMenuHTML } from '@shared/components/actionMenu.ts';
 
 const isApprover = () => _userRole === 'admin' || _userRole === 'finance_officer';
 
@@ -43,46 +44,35 @@ export function apRowHTML(b: Bill, projects: Project[], paperclip = ''): string 
   const projName  = proj ? escapeHtml(proj.name) : '—';
   const statusCls = AP_STATUS_CLASS[b.status] ?? 'pending';
 
-  const activityBtn = `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-3)" onclick="openDocActivityLog('bill',${b.id},${jsArg(b.expense_number ?? String(b.id))})">Activity</button>`;
+  // One next step as a button, everything else in the ⋯ menu — the same
+  // pattern as Proposals and Projects. Five buttons in a row ran off the edge
+  // of the table on a laptop, so only "Edit" was visible.
+  const primary = (label: string, fn: string, color = 'var(--green)') =>
+    `<button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:${color}" onclick="${fn}(${b.id})">${label}</button>`;
+  const item = (label: string, onclick: string, danger = false) =>
+    `<button role="menuitem"${danger ? ' class="menu-danger"' : ''} onclick="${onclick}">${label}</button>`;
+  const edit     = item('Edit', `openEditBill(${b.id})`);
+  const receipt  = item('📎 Attach receipt', `openUploadReceipt(${b.id})`);
+  const pdf      = item('PDF voucher', `printExpenseVoucher(${b.id})`);
+  const activity = item('Activity Log', `openDocActivityLog('bill',${b.id},${jsArg(b.expense_number ?? String(b.id))})`);
+  const archive  = item('Archive', `archiveBill(${b.id})`);
+  const del      = item('Delete', `handleDeleteBill(${b.id})`, true);
+  const menu = (items: string[]) => actionMenuHTML(items.join(''), `Actions for ${b.expense_number ?? 'expense'}`);
+
   let actions = '';
   if (b.status === 'Pending') {
-    actions = isApprover()
-      ? `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openEditBill(${b.id})">Edit</button>
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-2)" onclick="openUploadReceipt(${b.id})" title="Attach receipt file">📎 Receipt</button>
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--green)" onclick="approveBill(${b.id})">Approve</button>
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteBill(${b.id})">Delete</button>`
-      : `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openEditBill(${b.id})">Edit</button>
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-2)" onclick="openUploadReceipt(${b.id})" title="Attach receipt file">📎 Receipt</button>
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--blue)" onclick="submitBillForApproval(${b.id})">Submit</button>
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteBill(${b.id})">Delete</button>`;
+    actions = (isApprover() ? primary('Approve', 'approveBill') : primary('Submit', 'submitBillForApproval', 'var(--blue)'))
+      + menu([edit, receipt, activity, del]);
   } else if (b.status === 'For Approval') {
-    actions = `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--green)" onclick="approveBill(${b.id})">Approve</button>
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="rejectBill(${b.id})">Reject</button>`;
+    actions = primary('Approve', 'approveBill') + menu([item('Reject', `rejectBill(${b.id})`, true), activity]);
   } else if (b.status === 'Approved') {
-    actions = `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--green)" onclick="markBillPaid(${b.id})">Mark Paid</button>
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="printExpenseVoucher(${b.id})">PDF</button>
-      ${activityBtn}`;
+    actions = primary('Mark Paid', 'markBillPaid') + menu([pdf, activity]);
   } else if (b.status === 'Paid') {
-    actions = `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="printExpenseVoucher(${b.id})">PDF</button>
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-3)" onclick="archiveBill(${b.id})">Archive</button>`;
+    actions = menu([pdf, activity, archive]);
   } else if (b.status === 'Rejected') {
-    actions = `
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="reopenRejectedBill(${b.id})">Back to Pending</button>
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteBill(${b.id})">Delete</button>`;
+    actions = primary('Back to Pending', 'reopenRejectedBill', 'var(--ink-2)') + menu([activity, del]);
   } else if (b.status === 'Cancelled') {
-    actions = `
-      ${activityBtn}
-      <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--ink-3)" onclick="archiveBill(${b.id})">Archive</button>`;
+    actions = menu([activity, archive]);
   }
 
   return `<tr>
@@ -94,7 +84,7 @@ export function apRowHTML(b: Bill, projects: Project[], paperclip = ''): string 
     <td style="font-size:11px;color:var(--ink-3)">${displayDate(b.due_date)}</td>
     <td class="amount-cell">${formatCurrency(b.amount)}</td>
     <td><span class="badge badge-${statusCls}">${escapeHtml(b.status)}</span></td>
-    <td><div class="flex-gap" style="gap:4px">${actions}</div></td>
+    <td style="text-align:right;width:1%;white-space:nowrap"><div class="flex-gap" style="gap:4px;justify-content:flex-end">${actions}</div></td>
   </tr>`;
 }
 

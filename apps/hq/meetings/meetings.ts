@@ -255,7 +255,9 @@ function formOptions(heading?: string) {
 export function openAddMeeting(): void {
   _editingMeetingId = null;
   _reschedulingFrom = null;
-  openModal('New Meeting', meetingFormHTML({ status: 'Scheduled', timezone: DEFAULT_MEETING_TZ }, formOptions()), saveMeeting);
+  // The person creating it owns it unless they pick someone else.
+  openModal('New Meeting', meetingFormHTML(
+    { status: 'Scheduled', timezone: DEFAULT_MEETING_TZ, owner_id: currentUser()?.id ?? null }, formOptions()), saveMeeting);
 }
 
 export function openEditMeeting(id: number): void {

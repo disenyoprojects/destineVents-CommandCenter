@@ -7,6 +7,7 @@ import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { actionMenuHTML } from '@shared/components/actionMenu.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
 import { statusOptions, isDocumentDerived, documentDerivedNote } from '@shared/projects/projectStatus.ts';
+import { PROJECT_PIPELINE } from '@shared/projects/projectStatus.ts';
 
 function activityDot(status: string): string {
   if (status === 'Won' || status === 'Active' || status === 'Paid') return 'green';
@@ -143,6 +144,10 @@ export function projectDetailHTML(p: Project, proposals: Proposal[], invoices: I
       <div class="stat-card" style="padding:10px 12px"><div class="stat-label">Revenue Paid</div><div style="font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:700;color:var(--green)">${formatCurrency(paid)}</div></div>
       <div class="stat-card" style="padding:10px 12px"><div class="stat-label">Outstanding</div><div style="font-family:'Cormorant Garamond',serif;font-size:18px;font-weight:700;${owed > 0 ? 'color:var(--amber)' : ''}">${formatCurrency(owed)}</div></div>
     </div>
+    ${p.status === PROJECT_PIPELINE[0] ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:8px 10px;border:1px solid var(--ink-4);border-radius:6px">
+      <span style="font-size:11.5px;color:var(--ink-2)">Next step: bill the client for this project.</span>
+      <button class="btn btn-primary btn-sm" onclick="openARProjectSOB(${p.id})">Raise statement of billing</button>
+    </div>` : ''}
     ${p.notes ? `<div style="font-size:11.5px;color:var(--ink-2);margin-bottom:14px;padding:8px 10px;background:var(--ink-5);border-radius:6px">${escapeHtml(p.notes)}</div>` : ''}
     <div class="card-title" style="margin-bottom:6px">Client Proposals (${pProps.length})</div>
     ${pProps.length ? pProps.map(x => `
