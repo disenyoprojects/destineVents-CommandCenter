@@ -148,8 +148,9 @@ export function retainerMonthLabel(monthISO: string): string {
   return `${MONTH_NAMES[Number(monthISO.slice(5, 7)) - 1]} ${monthISO.slice(0, 4)}`;
 }
 
-// The statement for one month, as a draft to review before sending. A bill
-// made late is dated today rather than back-dated.
+// The statement for one month. Sent once its billing date has come (a bill
+// made late is dated today rather than back-dated); a draft when prepared
+// ahead of that date, so it isn't counted before its month.
 export function retainerSOBDraft(
   c: Contract, m: RetainerMonth, today: string,
 ): { sob: Partial<SOB>; items: SOBLineItem[] } {
@@ -162,7 +163,7 @@ export function retainerSOBDraft(
       billing_month: m.month,
       issue_date: m.billingDate < today ? today : m.billingDate,
       currency: 'PHP',
-      status: 'Draft',
+      status: m.billingDate <= today ? 'Sent' : 'Draft',
       description,
     },
     items: [{ description, quantity: 1, unit_price: c.monthly_fee ?? 0, vat_rate: 0 }],

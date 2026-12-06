@@ -299,8 +299,9 @@ export async function markQuotationSent(id: number) {
 }
 
 // Won or Lost, straight from the list — before, the only way was Edit and
-// changing the status there. Winning doesn't create the project by itself;
-// the row then offers "→ Project", the existing conversion.
+// changing the status there. Winning offers to create the project straight
+// away (the same conversion as the row's "→ Project"), so a won quotation
+// doesn't sit without one.
 export async function markQuotationOutcome(id: number, outcome: 'Won' | 'Lost') {
   const p = _proposals.find(x => x.id === id);
   if (!p) return;
@@ -314,7 +315,13 @@ export async function markQuotationOutcome(id: number, outcome: 'Won' | 'Lost') 
   toast(`${p.quo_number ?? 'Quotation'} marked as ${outcome.toLowerCase()}`, 'success');
   const user = await getCurrentUser();
   await logDocActivity('quotation', id, p.quo_number ?? null, 'updated', user?.name ?? user?.email ?? null, `Marked ${outcome}`);
-  loadProposals();
+  await loadProposals();
+  const hasProject = _projects.some(x => x.proposal_id === id);
+  if (outcome === 'Won' && !hasProject && confirm(`Create the project for "${p.name}" now?`)) {
+    // Loaded on use: the projects module imports this one.
+    const { convertProposalToProject } = await import('@hq/projects/projects.ts');
+    await convertProposalToProject(id);
+  }
 }
 
 export async function handleDeleteProposal(id: number) {

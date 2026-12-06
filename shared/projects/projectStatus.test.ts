@@ -3,7 +3,7 @@ import type { Invoice, Project } from '@shared/types.ts';
 import {
   PROJECT_PIPELINE, isDocumentDerived, isInFlight, pipelineIndex,
   statusOptions, completionWarning,
- stageAfterPayment } from './projectStatus.ts';
+ stageAfterPayment, projectStatusLabel } from './projectStatus.ts';
 
 const project = (over: Partial<Project> = {}): Project => ({
   id: 1, name: 'DTI Summit', code: 'PRJ-2026-001', proposal_id: null,
@@ -132,5 +132,13 @@ describe('stageAfterPayment — a payment moves the project forward', () => {
     expect(stageAfterPayment('Statement of Billing', 0, 0)).toBeNull();
     expect(stageAfterPayment('Statement of Billing', 20000, 0)).toBeNull();
     expect(stageAfterPayment('Lead', 20000, 20000)).toBeNull();
+  });
+});
+
+describe('projectStatusLabel — plain names on screen', () => {
+  it('reads as progress, with the stored value unchanged', () => {
+    expect(['Proposal Approved', 'Statement of Billing', 'Invoice', 'Payment', 'Official Receipt', 'Completed'].map(projectStatusLabel))
+      .toEqual(['Approved', 'Billed', 'Billed', 'Part paid', 'Paid', 'Completed']);
+    expect(projectStatusLabel('Something else')).toBe('Something else');
   });
 });

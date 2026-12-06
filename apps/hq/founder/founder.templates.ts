@@ -5,6 +5,7 @@ import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { escapeHtml } from '@shared/utils/helpers.ts';
 import { FOUNDER_PERIODS, type FounderPeriod, type FounderView } from './founderCalc.ts';
 import type { TeamDelivery } from './teamCalc.ts';
+import { projectStatusLabel } from '@shared/projects/projectStatus.ts';
 
 // Where each figure comes from: page / tab / sub-tab, opened by goToSource().
 export const SOURCES = {
@@ -140,7 +141,7 @@ function projectsHTML(v: FounderView): string {
         <td class="amount-cell" style="color:var(--red)">${money(p.directCosts)}</td>
         <td class="amount-cell">${pct(p.marginPct)}</td>
         <td class="amount-cell" style="color:var(--ink-3)">${money(p.collected)}</td>
-        <td style="font-size:11px">${escapeHtml(p.status)}</td>
+        <td style="font-size:11px">${escapeHtml(projectStatusLabel(p.status))}</td>
       </tr>`).join('')
     : '<tr><td colspan="7"><div class="empty-state">No billing or project costs in this period</div></td></tr>';
   return box('Projects &amp; clients', `Billed basis · ${escapeHtml(v.periodLabel)}`, `

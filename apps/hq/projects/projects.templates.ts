@@ -6,7 +6,7 @@ import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { actionMenuHTML } from '@shared/components/actionMenu.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
-import { statusOptions, isDocumentDerived, documentDerivedNote } from '@shared/projects/projectStatus.ts';
+import { statusOptions, isDocumentDerived, documentDerivedNote, projectStatusLabel } from '@shared/projects/projectStatus.ts';
 import { PROJECT_PIPELINE } from '@shared/projects/projectStatus.ts';
 
 function activityDot(status: string): string {
@@ -49,7 +49,7 @@ export function projectRowHTML(p: Project, payments?: ProjectPayments): string {
         <div class="project-name">${escapeHtml(p.name)}</div>
         <div class="project-client">${escapeHtml(p.client || '—')}${p.code ? ` · ${escapeHtml(p.code)}` : ''}</div>
       </td>
-      <td><span class="badge badge-${statusClass(p.status)}" style="white-space:nowrap">${escapeHtml(p.status)}</span></td>
+      <td><span class="badge badge-${statusClass(p.status)}" style="white-space:nowrap">${escapeHtml(projectStatusLabel(p.status))}</span></td>
       <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(p.category || '—')}<div>${escapeHtml(p.brand || '—')}</div></td>
       <td class="project-value">${formatCurrency(p.value)}</td>
       <td>${projectPaymentsCell(payments)}</td>
@@ -86,14 +86,14 @@ function statusFieldHTML(current: string, options: string): string {
   return `
     <input type="hidden" id="fp2-status" value="${escapeHtml(current)}"/>
     <div class="form-input" style="background:var(--ink-5);color:var(--ink-2);display:flex;align-items:center;gap:6px;cursor:not-allowed">
-      <span class="badge badge-${statusClass(current)}">${escapeHtml(current)}</span>
+      <span class="badge badge-${statusClass(current)}">${escapeHtml(projectStatusLabel(current))}</span>
     </div>
     <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">${escapeHtml(documentDerivedNote(current))}</div>`;
 }
 
 export function projectFormHTML(clients: Client[], p: Partial<Project> = {}): string {
   const brands     = (APP_SETTINGS.company.brands || ['DestineVents', 'DDC', 'AYA Baguio']).map((b: string) => `<option${b === p.brand ? ' selected' : ''}>${escapeHtml(b)}</option>`).join('');
-  const statuses   = statusOptions(p.status ?? '').map(s => `<option${s === p.status ? ' selected' : ''}>${escapeHtml(s)}</option>`).join('');
+  const statuses   = statusOptions(p.status ?? '').map(s => `<option value="${escapeHtml(s)}"${s === p.status ? ' selected' : ''}>${escapeHtml(projectStatusLabel(s))}</option>`).join('');
   const cats       = ['Events', 'Training', 'Digital', 'CSR', 'Community'].map(c => `<option${c === p.category ? ' selected' : ''}>${c}</option>`).join('');
   const clientOpts = clients.map(c => `<option value="${escapeHtml(c.name)}"/>`).join('');
   return `
@@ -143,7 +143,7 @@ export function projectDetailHTML(p: Project, proposals: Proposal[], invoices: I
 
   return `
     <div style="margin-bottom:12px">
-      <span class="badge badge-${statusClass(p.status)}">${escapeHtml(p.status)}</span>
+      <span class="badge badge-${statusClass(p.status)}">${escapeHtml(projectStatusLabel(p.status))}</span>
       <span style="font-size:11px;color:var(--ink-3);margin-left:8px">${escapeHtml(p.category || '—')} · ${escapeHtml(p.brand || '—')}</span>
       ${p.client ? `<span style="font-size:11px;color:var(--ink-3);margin-left:8px">· ${escapeHtml(p.client)}</span>` : ''}
       ${origin ? `<span style="font-size:11px;color:var(--ink-3);margin-left:8px" title="This project was created from that quotation">· won from ${escapeHtml(origin.name)}</span>` : ''}

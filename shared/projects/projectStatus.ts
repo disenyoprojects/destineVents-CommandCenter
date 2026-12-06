@@ -73,10 +73,26 @@ export function documentDerivedNote(status: string): string {
   const source: Record<string, string> = {
     'Statement of Billing': 'a statement of billing was raised',
     'Invoice':              'an invoice was raised',
-    'Payment':              'a payment was recorded',
-    'Official Receipt':     'an official receipt was issued',
+    'Payment':              'part of the bill was paid',
+    'Official Receipt':     'the bill was paid in full',
   };
-  return `Set by Finance when ${source[status] ?? 'the document was raised'}. Advance it from the Billing Pipeline.`;
+  return `Set automatically when ${source[status] ?? 'the document was raised'}. It moves on by itself as the client pays.`;
+}
+
+// What a person reads. The stored values are the billing documents' names;
+// on screen they say how far along the project is. 'Invoice' is the old
+// billed-by-invoice step, so it reads as Billed too.
+const STATUS_LABELS: Record<string, string> = {
+  'Proposal Approved':    'Approved',
+  'Statement of Billing': 'Billed',
+  'Invoice':              'Billed',
+  'Payment':              'Part paid',
+  'Official Receipt':     'Paid',
+  'Completed':            'Completed',
+};
+
+export function projectStatusLabel(status: string | null | undefined): string {
+  return STATUS_LABELS[status ?? ''] ?? (status || '—');
 }
 
 // Marking a project Completed takes it out of the Billing Pipeline for good.

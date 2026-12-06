@@ -277,3 +277,14 @@ describe('sobForInvoice / receiptsForSOB', () => {
     expect(list.map(i => i.id)).toEqual([1, 2]);
   });
 });
+
+describe('a forgotten draft with no due date', () => {
+  it('asks to be sent or cancelled a week after it was made', () => {
+    const fresh = collectionFor(sob({ status: 'Draft', due_date: null, issue_date: '2026-12-01' }), [], '2026-12-05');
+    expect(fresh.needsAttention).toBe(false);
+    const old = collectionFor(sob({ status: 'Draft', due_date: null, issue_date: '2026-08-19' }), [], '2026-12-05');
+    expect(old.needsAttention).toBe(true);
+    expect(old.followUp?.action).toBe('Send or cancel this draft');
+  });
+});
+

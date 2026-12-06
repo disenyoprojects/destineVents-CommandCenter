@@ -6,7 +6,7 @@
 // Completed, which stays a person's decision.
 import { toast } from '@hq/core/ui.ts';
 import { localISODate } from '@shared/utils/dateUtils.ts';
-import { stageAfterPayment } from '@shared/projects/projectStatus.ts';
+import { stageAfterPayment, projectStatusLabel } from '@shared/projects/projectStatus.ts';
 import { _projects, _sobs, _invoices, setProjects } from '@hq/core/state.ts';
 import { updateProjectStatus } from '@hq/projects/projectService.ts';
 import { projectBilling } from './businessPL.ts';
@@ -33,6 +33,6 @@ export async function syncProjectStagesWithPayments(): Promise<void> {
   }
   if (!done.size) return;
   setProjects(_projects.map(p => (done.has(p.id) ? { ...p, status: done.get(p.id) as string } : p)));
-  const names = changes.filter(c => done.has(c.id)).map(c => `${c.name} → ${c.status}`);
+  const names = changes.filter(c => done.has(c.id)).map(c => `${c.name} → ${projectStatusLabel(c.status)}`);
   toast(names.length === 1 ? `${names[0]}` : `${names.length} projects moved on after payment`, 'success');
 }

@@ -54,6 +54,9 @@ const FOLLOW_UP_LADDER: ReadonlyArray<{ offset: number; action: string }> = [
   { offset: FOLLOW_UP_DAYS_AFTER,  action: 'Follow up — 3 days late' },
   { offset: OVERDUE_AFTER_DAYS,    action: FIRM_FOLLOW_UP_ACTION },
 ];
+const STALE_DRAFT_DAYS = 7;
+const STALE_DRAFT_ACTION = 'Send or cancel this draft';
+
 const DRAFT_LADDER: ReadonlyArray<{ offset: number; action: string }> = [
   { offset: -REMINDER_DAYS_BEFORE, action: 'Send the SOB' },
 ];
@@ -130,7 +133,18 @@ function nextFollowUp(sob: SOB, status: CollectionStatus, today: string): Follow
   const open = status === 'Upcoming' || status === 'SOB Sent' || status === 'Due'
     || status === 'Partially Paid' || status === 'Overdue';
   const due = calendarDay(sob.due_date);
-  if (!open || !due) return null;
+  if (!open) return null;
+  // A draft with no due date never reaches the ladder below, so it could sit
+  // unsent for months (one did, from August). A week after it was made, it
+  // asks to be sent or cancelled.
+  if (!due && status === 'Upcoming') {
+    const made = calendarDay(sob.issue_date) ?? toLocalDate(sob.created_at);
+    if (!made) return null;
+    const ask = addDays(made, STALE_DRAFT_DAYS);
+    const lastLogged = toLocalDate(sob.last_followup_at);
+    return { date: ask, action: STALE_DRAFT_ACTION, due: ask <= today && (!lastLogged || lastLogged < ask) };
+  }
+  if (!due) return null;
 
   const lastLogged = toLocalDate(sob.last_followup_at);
   const ladder = (status === 'Upcoming' ? DRAFT_LADDER : FOLLOW_UP_LADDER)

@@ -145,9 +145,10 @@ describe('retainerSOBDraft — the statement for one month', () => {
     expect(d.items).toEqual([{ description: 'Social media retainer — November 2026 (month 3 of 6)', quantity: 1, unit_price: 1500, vat_rate: 0 }]);
   });
 
-  it('a late bill is dated today, not in the past', () => {
+  it('a late bill is dated today, not in the past, and goes out as Sent', () => {
     const d = retainerSOBDraft(ongkoleyt(), { index: 1, month: '2026-09-01', billingDate: '2026-09-05' }, '2026-10-02');
     expect(d.sob.issue_date).toBe('2026-10-02');
+    expect(d.sob.status).toBe('Sent');
   });
 });
 

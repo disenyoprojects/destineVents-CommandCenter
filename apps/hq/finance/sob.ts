@@ -72,7 +72,10 @@ function sobLineItemRowHTML(item: Partial<SOBLineItem> = {}) {
 // statement (collectionsCalc.ts), so they are not offered as something to set
 // by hand — only kept when a statement already carries one.
 const PAYMENT_STATUSES = ['Paid', 'Partially Paid', 'Viewed'];
-function sobStatusChoices(current: string): string[] {
+// A new statement starts as Sent but may be kept as a Draft; an existing one
+// offers only the moves its status allows.
+function sobStatusChoices(current: string, isNew: boolean): string[] {
+  if (isNew) return ['Draft', 'Sent'];
   return statusOptions('sob', current).filter(o => o === current || !PAYMENT_STATUSES.includes(o));
 }
 
@@ -95,10 +98,10 @@ function sobFormHTML(s: Partial<SOB> = {}, items: SOBLineItem[] = []) {
     <div class="form-group"><div class="form-label">Client</div><input class="form-input" id="sob-client" value="${escapeHtml(s.client || '')}" list="sob-client-list" placeholder="Client name" autocomplete="off"/></div>
     <div class="form-group"><div class="form-label">Status</div>
       <select class="form-input" id="sob-status">
-        ${sobStatusChoices(s.status || 'Draft')
+        ${sobStatusChoices(s.status || 'Draft', !s.id)
           .map(o => `<option${o === (s.status || 'Draft') ? ' selected' : ''}>${o}</option>`).join('')}
       </select>
-      <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">Paid / part-paid follows the payments recorded.</div>
+      <div style="font-size:10.5px;color:var(--ink-3);margin-top:4px">Choose Draft only if it isn't going to the client yet. Paid / part-paid follows the payments recorded.</div>
     </div>
     <div class="form-group"><div class="form-label">Currency</div>
       <select class="form-input" id="sob-currency">
@@ -278,7 +281,9 @@ export async function openSOBForProject(projectId: number) {
     sob_num:     nextDocNumber('SOB', _sobs.map(x => x.sob_num)),
     client:      p.client,
     project_id:  p.id,
-    status:      'Draft',
+    // Sent by default: a draft isn't billed or chased, and drafts got
+    // forgotten. Draft is still in the status list for one not ready to go.
+    status:      'Sent',
     currency:    'PHP',
     issue_date:  issue,
     due_date:    dueDateFrom(issue),
@@ -316,7 +321,7 @@ export function openAddSOB() {
   _editingSOBId = null;
   _retainerLink = null;
   const autoNum = nextDocNumber('SOB', _sobs.map(s => s.sob_num));
-  openModal('New Statement of Billing', sobFormHTML({ sob_num: autoNum }), saveSOB);
+  openModal('New Statement of Billing', sobFormHTML({ sob_num: autoNum, status: 'Sent' }), saveSOB);
 }
 
 export async function openEditSOB(id: number) {
@@ -496,7 +501,7 @@ async function advanceProjectOnBilling(projectId: number): Promise<boolean> {
     status: 'Statement of Billing',
     updated_at: new Date().toISOString(),
   });
-  if (ok) toast(`${proj.name} moved to Statement of Billing`, 'success');
+  if (ok) toast(`${proj.name} is now Billed`, 'success');
   return ok;
 }
 
