@@ -20,19 +20,29 @@ function activityDot(status: string): string {
 // The OR numbers raised against a project. Matched on the invoice's project
 // link, not on the client's name — a client with several projects would
 // otherwise show the same receipts under every one of them.
-function projectORCell(p: Project, invoices: Invoice[]): string {
-  const mine = invoices.filter(i => i.project_id === p.id && !i.archived_at);
-  if (!mine.length) return '<span style="font-size:11px;color:var(--ink-3)">—</span>';
-
-  return mine
-    .map(i => `<div style="font-size:11px;white-space:nowrap">
-      <span style="color:var(--ink-2)">${escapeHtml(i.or_num)}</span>
-      <span class="badge badge-${statusClass(i.status)}" style="font-size:9px;margin-left:4px">${escapeHtml(i.status)}</span>
-    </div>`)
-    .join('');
+// What the client has paid on this project, in one line — rather than a list
+// of every receipt, which grows by one per part payment. The receipts are in
+// the project's details window.
+export interface ProjectPayments {
+  billed: number;
+  collected: number;
+  receipts: number;     // paid official receipts
 }
 
-export function projectRowHTML(p: Project, invoices: Invoice[] = []): string {
+export function projectPaymentsCell(pay: ProjectPayments | undefined): string {
+  if (!pay || pay.billed <= 0) return '<span style="font-size:11px;color:var(--ink-3)">Not billed yet</span>';
+  const receipts = pay.receipts
+    ? `<div style="font-size:10.5px;color:var(--ink-3)">${pay.receipts} receipt${pay.receipts !== 1 ? 's' : ''}</div>` : '';
+  if (pay.collected >= pay.billed) {
+    return `<div style="font-size:12px;color:var(--green);font-weight:600;white-space:nowrap">Paid in full</div>${receipts}`;
+  }
+  const pct = Math.max(0, Math.min(100, Math.round((pay.collected / pay.billed) * 100)));
+  return `<div style="font-size:12px;white-space:nowrap">${formatCurrency(pay.collected)} <span style="color:var(--ink-3)">of ${formatCurrency(pay.billed)}</span></div>
+    <div style="height:4px;background:var(--linen-3);border-radius:2px;margin:4px 0 2px;max-width:140px" aria-label="${pct}% paid">
+      <div style="height:100%;width:${pct}%;background:var(--green);border-radius:2px"></div></div>${receipts}`;
+}
+
+export function projectRowHTML(p: Project, payments?: ProjectPayments): string {
   return `
     <tr>
       <td>
@@ -42,7 +52,7 @@ export function projectRowHTML(p: Project, invoices: Invoice[] = []): string {
       <td><span class="badge badge-${statusClass(p.status)}" style="white-space:nowrap">${escapeHtml(p.status)}</span></td>
       <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(p.category || '—')}<div>${escapeHtml(p.brand || '—')}</div></td>
       <td class="project-value">${formatCurrency(p.value)}</td>
-      <td>${projectORCell(p, invoices)}</td>
+      <td>${projectPaymentsCell(payments)}</td>
       <td style="font-size:10.5px;color:var(--ink-3)">${formatDateShort((p.updated_at || p.created_at || '').slice(0, 10))}</td>
       <td style="text-align:right;width:1%;white-space:nowrap">
         ${actionMenuHTML(`
@@ -55,9 +65,9 @@ export function projectRowHTML(p: Project, invoices: Invoice[] = []): string {
     </tr>`;
 }
 
-export function projectTableHTML(projects: Project[], invoices: Invoice[] = []): string {
+export function projectTableHTML(projects: Project[], payments: Record<number, ProjectPayments> = {}): string {
   return projects.length
-    ? projects.map(p => projectRowHTML(p, invoices)).join('')
+    ? projects.map(p => projectRowHTML(p, payments[p.id])).join('')
     : `<tr><td colspan="7"><div class="empty-state">No projects yet — start one with \\ New Project</div></td></tr>`;
 }
 

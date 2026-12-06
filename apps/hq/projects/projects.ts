@@ -11,7 +11,9 @@ import { fetchInvoices } from '@hq/finance/financeService.ts';
 import { fetchSOBs } from '@hq/finance/sobService.ts';
 import { _clients, _proposals, _projects, setClients, setProjects, setProposals, setSOBs } from '@hq/core/state.ts';
 import { toast, openModal, closeModal } from '@hq/core/ui.ts';
-import type { Invoice, Project } from '@shared/types.ts';
+import type { Invoice, Project, SOB } from '@shared/types.ts';
+import { projectBilling } from '@hq/finance/businessPL.ts';
+import { localISODate } from '@shared/utils/dateUtils.ts';
 import { completionWarning } from '@shared/projects/projectStatus.ts';
 import {
   projectTableHTML, projectFormHTML, projectDetailHTML, newClientBannerHTML,
@@ -22,9 +24,10 @@ const gVal = (id: string) => (document.getElementById(id) as HTMLInputElement).v
 
 let _editingProjectId: number | null = null;
 
-// Invoices behind the list's OR column. Held here rather than in shared state
-// because the Projects page loads independently of Finance.
+// Statements and receipts behind the list's Payments column. Held here rather
+// than in shared state because the Projects page loads independently of Finance.
 let _projectInvoices: Invoice[] = [];
+let _projectSOBs: SOB[] = [];
 
 // Set only while converting a Won proposal, so the new project records where it
 // came from. Cleared by every other way of opening the form, or a later
@@ -32,13 +35,14 @@ let _projectInvoices: Invoice[] = [];
 let _convertingProposalId: number | null = null;
 
 export async function loadProjects() {
-  // Invoices come along so the list can show each project's OR numbers.
-  const [projs, clients, invoices] = await Promise.all([
-    fetchProjects(), fetchClients(), fetchInvoices(),
+  // Statements and receipts come along for the Payments column.
+  const [projs, clients, invoices, sobs] = await Promise.all([
+    fetchProjects(), fetchClients(), fetchInvoices(), fetchSOBs(),
   ]);
   setProjects(projs);
   setClients(clients || []);
   _projectInvoices = invoices || [];
+  _projectSOBs = sobs || [];
   renderProjects(_projects);
 }
 
@@ -46,7 +50,15 @@ export function renderProjects(projects: Project[]) {
   const total = projects.reduce((s, p) => s + (p.value || 0), 0);
   gEl('projects-summary').textContent =
     `${projects.length} project${projects.length !== 1 ? 's' : ''} · ${formatCurrency(total)} total value`;
-  gEl('projects-tbody').innerHTML = projectTableHTML(projects, _projectInvoices);
+  // Billed and paid worked out like Collections (projectBilling), plus how
+  // many paid receipts make up the paid amount.
+  const billing = projectBilling({ sobs: _projectSOBs, invoices: _projectInvoices, projects }, localISODate());
+  const payments = Object.fromEntries(billing.filter(b => b.projectId != null).map(b => [b.projectId, {
+    billed: b.billed,
+    collected: b.collected,
+    receipts: _projectInvoices.filter(i => i.project_id === b.projectId && i.status === 'Paid' && !i.archived_at).length,
+  }]));
+  gEl('projects-tbody').innerHTML = projectTableHTML(projects, payments);
 }
 
 function showProjectError(msg: string) {
