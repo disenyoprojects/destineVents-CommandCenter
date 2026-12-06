@@ -3,6 +3,7 @@ import { escapeHtml, statusClass } from '@shared/utils/helpers.ts';
 import { formatCurrency } from '@shared/utils/formatUtils.ts';
 import { formatDateShort } from '@shared/utils/dateUtils.ts';
 import { APP_SETTINGS } from '@config/settings.ts';
+import { actionMenuHTML } from '@shared/components/actionMenu.ts';
 
 export function toISODate(val: string | null | undefined): string {
   if (!val || val === '—') return '';
@@ -18,6 +19,8 @@ export function displayDate(val: string | null | undefined): string {
 }
 
 function crmStageBadge(stage: string): string {
+  // Where every client starts — plain text, so the rows that have moved on stand out.
+  if (stage === 'Waiting for Discovery') return '<span style="font-size:11px;color:var(--ink-3)">Waiting for discovery</span>';
   const cls = stage === 'Kickoff Completed' ? 'completed'
     : stage.includes('Scheduled') ? 'active'
     : stage.includes('Completed') ? 'sent'
@@ -28,18 +31,20 @@ function crmStageBadge(stage: string): string {
 export function clientRowHTML(c: Client, crmStage?: string, value?: number): string {
   return `
     <tr>
-      <td><div class="project-name">${escapeHtml(c.name)}</div><div class="project-client">${escapeHtml(c.type)}</div></td>
+      <td><div class="project-name">${escapeHtml(c.name)}</div>
+        <div class="project-client">${[c.type, c.brand].filter(Boolean).map(x => escapeHtml(x)).join(' · ')}</div></td>
       <td><span class="badge badge-${statusClass(c.status ?? '')}">${escapeHtml(c.status)}</span></td>
       <td>${crmStage ? crmStageBadge(crmStage) : '<span style="color:var(--ink-3);font-size:11px">—</span>'}</td>
-      <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(c.brand) || '—'}</td>
-      <td style="font-size:12px">${escapeHtml(c.contact) || '—'}</td>
-      <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(c.email) || '—'}</td>
+      <td style="font-size:12px">${escapeHtml(c.contact) || '<span style="color:var(--ink-3)">—</span>'}${c.email ? `<div style="font-size:11px;color:var(--ink-3)">${escapeHtml(c.email)}</div>` : ''}</td>
       <td class="project-value">${formatCurrency(value ?? c.total_value)}</td>
-      <td>
-        <div class="flex-gap" style="gap:4px">
+      <td style="text-align:right;width:1%;white-space:nowrap">
+        <div class="flex-gap" style="gap:4px;justify-content:flex-end">
           <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openClientDetail(${c.id})">View</button>
-          <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px" onclick="openEditClient(${c.id})">Edit</button>
-          <button class="btn btn-ghost" style="padding:3px 8px;font-size:11px;color:var(--red)" onclick="handleDeleteClient(${c.id})">Delete</button>
+          ${actionMenuHTML(`
+            <button role="menuitem" onclick="openEditClient(${c.id})">Edit</button>
+            <div class="action-menu-sep"></div>
+            <button role="menuitem" class="menu-danger" onclick="handleDeleteClient(${c.id})">Delete</button>`,
+            `Actions for ${c.name}`)}
         </div>
       </td>
     </tr>`;
@@ -52,7 +57,7 @@ export function clientTableHTML(
 ): string {
   return clients.length
     ? clients.map(c => clientRowHTML(c, crmStages?.[c.id], values?.[c.id])).join('')
-    : `<tr><td colspan="8"><div class="empty-state">No clients yet — add your first one</div></td></tr>`;
+    : `<tr><td colspan="6"><div class="empty-state">No clients yet — add your first one</div></td></tr>`;
 }
 
 export function clientFormHTML(c: Partial<Client> = {}): string {

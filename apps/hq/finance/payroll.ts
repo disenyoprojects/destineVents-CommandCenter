@@ -138,10 +138,12 @@ function _payrollToolbarHTML(typeOpts: string, statusOpts: string, hasFilters: b
           <option value="">All Statuses</option>
           ${statusOpts}
         </select>
-        <input class="form-input" id="pr-date-from" type="date" value="${_payrollFilterDateFrom}"
-          onchange="setPayrollFilter()" title="Created from" style="width:145px"/>
-        <input class="form-input" id="pr-date-to" type="date" value="${_payrollFilterDateTo}"
-          onchange="setPayrollFilter()" title="Created to" style="width:145px"/>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">From
+          <input class="form-input" id="pr-date-from" type="date" value="${_payrollFilterDateFrom}"
+            onchange="setPayrollFilter()" style="width:140px"/></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">To
+          <input class="form-input" id="pr-date-to" type="date" value="${_payrollFilterDateTo}"
+            onchange="setPayrollFilter()" style="width:140px"/></label>
         ${hasFilters ? `<button class="btn btn-ghost" onclick="clearPayrollFilters()" style="font-size:12px">Clear</button>` : ''}
       </div>
       <button class="btn btn-primary" onclick="openAddPayroll()">+ New Payroll Record</button>

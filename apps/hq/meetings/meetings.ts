@@ -197,10 +197,12 @@ function _renderMeetingList(): void {
           <option value="">All Statuses</option>
           ${opts(MEETING_STATUSES, _meetingFilterStatus)}
         </select>
-        <input class="form-input" id="mt-date-from" type="date" value="${_meetingFilterDateFrom}"
-          onchange="setMeetingFilter()" style="width:145px" title="From date"/>
-        <input class="form-input" id="mt-date-to" type="date" value="${_meetingFilterDateTo}"
-          onchange="setMeetingFilter()" style="width:145px" title="To date"/>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">From
+          <input class="form-input" id="mt-date-from" type="date" value="${_meetingFilterDateFrom}"
+            onchange="setMeetingFilter()" style="width:140px"/></label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink-3)">To
+          <input class="form-input" id="mt-date-to" type="date" value="${_meetingFilterDateTo}"
+            onchange="setMeetingFilter()" style="width:140px"/></label>
         ${hasFilters ? `<button class="btn btn-ghost" onclick="clearMeetingFilters()">Clear</button>` : ''}
       </div>
       <button class="btn btn-primary" onclick="openAddMeeting()">+ New Meeting</button>

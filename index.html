@@ -254,7 +254,7 @@
     <div id="clients-stage-filter"></div>
     <div style="border:1px solid var(--ink-4);overflow:hidden">
       <table class="project-table">
-        <thead><tr><th>Client</th><th>Status</th><th>CRM Stage</th><th>Brand</th><th>Contact</th><th>Email</th><th>Total Value</th><th></th></tr></thead>
+        <thead><tr><th>Client</th><th>Status</th><th>CRM Stage</th><th>Contact</th><th>Total Value</th><th></th></tr></thead>
         <tbody id="clients-tbody"></tbody>
       </table>
     </div>
@@ -491,20 +491,20 @@
     <!-- Reports hub — nests Monthly Summary, Projections, Financial Reports, BIR -->
     <div class="ftab" id="ftab-analysis">
       <div class="sub-tabs" id="analysis-subtabs">
-        <div class="sub-tab active" onclick="showAnalysisTab('summary',this)">Monthly Summary</div>
+        <div class="sub-tab active" onclick="showAnalysisTab('reports',this)">Financial Reports</div>
         <div class="sub-tab" onclick="showAnalysisTab('projections',this)">Projections</div>
-        <div class="sub-tab" onclick="showAnalysisTab('reports',this)">Financial Reports</div>
         <div class="sub-tab" onclick="showAnalysisTab('bir',this)">BIR</div>
       </div>
 
-      <!-- Monthly Summary — read-only, rendered by renderMonthlySummary() -->
-      <div class="atab active" id="ftab-summary"></div>
+      <!-- Former Monthly Summary (cash figures, also the "Monthly Financial
+           Summary" report type). Not shown; kept so its renderer has a target. -->
+      <div class="atab" id="ftab-summary" hidden></div>
 
       <!-- Financial Projections — read-only, rendered by renderProjections() -->
       <div class="atab" id="ftab-projections"></div>
 
       <!-- Financial Reports — rendered by renderReports() -->
-      <div class="atab" id="ftab-reports"></div>
+      <div class="atab active" id="ftab-reports"></div>
 
       <!-- BIR Reports -->
       <div class="atab" id="ftab-bir">

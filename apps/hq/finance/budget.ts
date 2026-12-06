@@ -72,7 +72,10 @@ export function renderBudgetPlanner(): void {
     <div class="finance-stat-grid" style="margin-bottom:16px">
       ${summaryCard('Total Budget', totalBudget)}
       ${summaryCard('Actual Spend', totalActual, { color: 'var(--red)' })}
-      ${summaryCard('Remaining', variance, { color: variance >= 0 ? 'var(--green)' : 'var(--red)', sub: variance >= 0 ? 'Under budget' : 'Over budget' })}
+      ${totalBudget === 0
+        // Spending with no budget set isn't "over budget" — there's nothing to be over.
+        ? summaryCard('Remaining', 0, { color: 'var(--ink-3)', sub: 'No budget set for this period' })
+        : summaryCard('Remaining', variance, { color: variance >= 0 ? 'var(--green)' : 'var(--red)', sub: variance >= 0 ? 'Under budget' : 'Over budget' })}
     </div>
     <div style="border:1px solid var(--ink-4);overflow-x:auto">
       <table class="ledger-table">

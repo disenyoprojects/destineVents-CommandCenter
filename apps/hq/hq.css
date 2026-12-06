@@ -162,6 +162,9 @@
 /* ─── MINI CHART ─── */
 .mini-chart { display:flex; align-items:flex-end; gap:4px; height:52px; }
 .bar { flex:1; background:var(--linen-3); position:relative; }
+/* Full chart height, so each bar's fill percentage has something to be a
+   percentage of — the dashboard's Monthly Revenue bars drew at 0px. */
+.mini-chart .bar { height:100%; }
 .bar-fill { position:absolute; bottom:0; left:0; right:0; background:var(--gold); transition:height 0.7s var(--ease); }
 
 /* ─── SUB-TABS ─── */
