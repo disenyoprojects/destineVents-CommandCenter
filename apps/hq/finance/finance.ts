@@ -327,7 +327,13 @@ export function renderFinanceOverview(invoices: Invoice[], bills: Bill[]) {
   const summary = calcFinanceSummary(invoices, bills, _payroll, new Date(), _sobs);
 
   // ── KPI groups (handout §2) ─────────────────────────────────────────────────
-  gEl('finance-stats').innerHTML = _snapshotSectionHTML() + _dashboardGroupsHTML(summary);
+  // The snapshot is the summary; the older cash-ledger cards are kept, folded
+  // away, until the founder signs off the Founder View (Audit 2) — showing both
+  // put two different "profit" figures side by side.
+  gEl('finance-stats').innerHTML = _snapshotSectionHTML() + `<details class="cash-details">
+      <summary>Cash details · from the Cash Ledger</summary>
+      ${_dashboardGroupsHTML(summary)}
+    </details>`;
 
   // ── Charts ────────────────────────────────────────────────────────────────
   const now = new Date();

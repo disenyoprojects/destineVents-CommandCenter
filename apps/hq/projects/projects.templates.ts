@@ -36,12 +36,11 @@ export function projectRowHTML(p: Project, invoices: Invoice[] = []): string {
   return `
     <tr>
       <td>
-        <div class="project-name">${escapeHtml(p.name)}${p.code ? ` <span style="font-size:10px;color:var(--ink-3);font-weight:400">${escapeHtml(p.code)}</span>` : ''}</div>
-        <div class="project-client">${escapeHtml(p.client || '—')}</div>
+        <div class="project-name">${escapeHtml(p.name)}</div>
+        <div class="project-client">${escapeHtml(p.client || '—')}${p.code ? ` · ${escapeHtml(p.code)}` : ''}</div>
       </td>
-      <td><span class="badge badge-${statusClass(p.status)}">${escapeHtml(p.status)}</span></td>
-      <td style="font-size:11.5px;color:var(--ink-3)">${escapeHtml(p.category || '—')}</td>
-      <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(p.brand || '—')}</td>
+      <td><span class="badge badge-${statusClass(p.status)}" style="white-space:nowrap">${escapeHtml(p.status)}</span></td>
+      <td style="font-size:11px;color:var(--ink-3)">${escapeHtml(p.category || '—')}<div>${escapeHtml(p.brand || '—')}</div></td>
       <td class="project-value">${formatCurrency(p.value)}</td>
       <td>${projectORCell(p, invoices)}</td>
       <td style="font-size:10.5px;color:var(--ink-3)">${formatDateShort((p.updated_at || p.created_at || '').slice(0, 10))}</td>
@@ -59,7 +58,7 @@ export function projectRowHTML(p: Project, invoices: Invoice[] = []): string {
 export function projectTableHTML(projects: Project[], invoices: Invoice[] = []): string {
   return projects.length
     ? projects.map(p => projectRowHTML(p, invoices)).join('')
-    : `<tr><td colspan="8"><div class="empty-state">No projects yet — start one with \\ New Project</div></td></tr>`;
+    : `<tr><td colspan="7"><div class="empty-state">No projects yet — start one with \\ New Project</div></td></tr>`;
 }
 
 // ── Project form template ─────────────────────────────────────────────────────

@@ -26,10 +26,8 @@ export function retainerRowHTML(r: RetainerStatus): string {
     : '';
   return `<tr>
     <td><div style="font-weight:500;color:var(--ink)">${escapeHtml(c.client)}</div>
-      <div style="font-size:11px;color:var(--ink-3)">${escapeHtml(c.title)} · ${escapeHtml(c.con_number)}</div></td>
-    <td class="amount-cell">${formatCurrency(r.monthlyFee)}</td>
-    <td style="white-space:nowrap">Month ${r.monthNumber} of ${r.term}</td>
-    <td class="amount-cell">${formatCurrency(r.totalValue)}</td>
+      <div style="font-size:11px;color:var(--ink-3)">${escapeHtml(c.title)} · ${formatCurrency(r.totalValue)} contract</div></td>
+    <td style="white-space:nowrap">${formatCurrency(r.monthlyFee)}/mo<div style="font-size:10.5px;color:var(--ink-3)">Month ${r.monthNumber} of ${r.term}</div></td>
     <td class="amount-cell">${formatCurrency(r.billedToDate)}</td>
     <td class="amount-cell" style="color:var(--green)">${formatCurrency(r.collectedToDate)}</td>
     <td class="amount-cell" style="color:var(--ink-3)">${formatCurrency(r.remainingValue)}</td>
@@ -54,7 +52,7 @@ export function retainersPanelHTML(rows: RetainerStatus[], summary: RetainersSum
     </div>
     <div style="border:1px solid var(--ink-4);overflow-x:auto">
       <table class="ledger-table">
-        <thead><tr><th>Client / Contract</th><th>Monthly fee</th><th>Progress</th><th>Contract value</th>
+        <thead><tr><th>Client / Contract</th><th>Fee</th>
           <th>Billed</th><th>Collected</th><th>Left to bill</th><th>Next bill</th><th></th></tr></thead>
         <tbody>${rows.map(retainerRowHTML).join('')}</tbody>
       </table>

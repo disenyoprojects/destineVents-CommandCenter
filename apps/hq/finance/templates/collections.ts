@@ -128,11 +128,10 @@ export function collectionRowHTML(row: SOBCollection, project: Project | undefin
     ? `<div><button type="button" style="${linkBtn('var(--green)')}" onclick="openSOBRecordPayment(${sob.id})">Record payment</button></div>` : '';
 
   return `<tr${row.needsAttention ? ' style="background:var(--linen-2)"' : ''}>
-    <td style="font-weight:500;color:var(--ink)">${escapeHtml(sob.client ?? '—')}</td>
-    <td style="font-size:11px;color:var(--ink-2)">${project ? escapeHtml(project.name) : '—'}${project ? `<div style="font-size:10px;color:var(--ink-3)">${escapeHtml(project.status)}</div>` : ''}</td>
+    <td><div style="font-weight:500;color:var(--ink)">${escapeHtml(sob.client ?? '—')}</div>
+      <div style="font-size:10.5px;color:var(--ink-3)">${project ? escapeHtml(project.name) : 'No project'}</div></td>
     <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${escapeHtml(sob.sob_num)}</td>
-    <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${displayDate(sob.issue_date)}</td>
-    <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${displayDate(sob.due_date)}</td>
+    <td style="font-size:11px;color:var(--ink-3);white-space:nowrap">${displayDate(sob.issue_date)}<div>due ${displayDate(sob.due_date)}</div></td>
     <td class="amount-cell">${billedCell}</td>
     <td class="amount-cell" style="color:var(--green)">${row.collected ? formatCurrency(row.collected) : '—'}</td>
     <td class="amount-cell" style="font-weight:600">${row.outstanding ? formatCurrency(row.outstanding) : '—'}${payLink}</td>

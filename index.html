@@ -234,7 +234,7 @@
     </div>
     <div style="border:1px solid var(--ink-4);overflow:hidden">
       <table class="project-table">
-        <thead><tr><th>Project</th><th>Status</th><th>Category</th><th>Brand</th><th>Value</th><th>OR / Invoice</th><th>Updated</th><th></th></tr></thead>
+        <thead><tr><th>Project</th><th>Status</th><th>Category / Brand</th><th>Value</th><th>OR / Invoice</th><th>Updated</th><th></th></tr></thead>
         <tbody id="projects-tbody"></tbody>
       </table>
     </div>
@@ -365,8 +365,8 @@
       <div class="sub-tab" onclick="showFinanceTab('receivables',this)">Receivables</div>
       <div class="sub-tab" onclick="showFinanceTab('payables',this)">Payables</div>
       <div class="sub-tab" data-admin-only onclick="showFinanceTab('payroll',this)">Payroll</div>
-      <div class="sub-tab" onclick="showFinanceTab('founder',this)">Founder Capital</div>
-      <div class="sub-tab" onclick="showFinanceTab('budget',this)">Budget Planner</div>
+      <div class="sub-tab" onclick="showFinanceTab('founder',this)">Capital</div>
+      <div class="sub-tab" onclick="showFinanceTab('budget',this)">Budget</div>
       <div class="sub-tab" onclick="showFinanceTab('analysis',this)">Reports</div>
       <div class="sub-tab" onclick="showFinanceTab('settings',this)">Settings</div>
     </div>
@@ -415,7 +415,7 @@
         <div id="collections-filters" class="flex-gap" style="gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
         <div style="border:1px solid var(--ink-4);overflow-x:auto">
           <table class="ledger-table">
-            <thead><tr><th>Client</th><th>Project / Service</th><th>SOB #</th><th>Issue Date</th><th>Due Date</th><th>Billed</th><th>Collected</th><th>Outstanding</th><th>Status</th><th style="white-space:normal">Next Follow-up</th></tr></thead>
+            <thead><tr><th>Client / Project</th><th>SOB #</th><th>Issued</th><th>Billed</th><th>Collected</th><th>Outstanding</th><th>Status</th><th style="white-space:normal">Next Follow-up</th></tr></thead>
             <tbody id="collections-tbody"></tbody>
           </table>
         </div>
