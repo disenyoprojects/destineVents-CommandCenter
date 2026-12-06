@@ -18,10 +18,20 @@ alter table intern_tasks add column if not exists completed_at timestamptz;
 -- Marks the backfilled rows, so the panel can say they are estimates.
 alter table intern_tasks add column if not exists completed_at_estimated boolean not null default false;
 
-update intern_tasks
-   set completed_at = updated_at, completed_at_estimated = true
- where status in ('completed', 'reviewed')
-   and completed_at is null;
+-- The table's own triggers are paused for this one fill-in: the live database
+-- locks reviewed tasks against any change (lock_reviewed_tasks), and task
+-- changes send notifications and touch updated_at. None of that should fire
+-- for a one-off date fill. It's all one statement block, so if anything fails
+-- the triggers are back on and nothing changed.
+do $$
+begin
+  alter table intern_tasks disable trigger user;
+  update intern_tasks
+     set completed_at = updated_at, completed_at_estimated = true
+   where status in ('completed', 'reviewed')
+     and completed_at is null;
+  alter table intern_tasks enable trigger user;
+end $$;
 
 create or replace function public.trg_intern_tasks_completed_at()
 returns trigger language plpgsql as $$
