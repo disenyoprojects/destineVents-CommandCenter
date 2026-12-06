@@ -386,14 +386,20 @@ export async function saveSOB() {
     return;
   }
 
-  const subtotal  = lineItems.reduce((sum, li) => sum + li.quantity * li.unit_price, 0);
-  const vatAmount = lineItems.reduce((sum, li) => sum + li.quantity * li.unit_price * li.vat_rate / 100, 0);
-  const discount  = +(document.getElementById('sob-discount') as HTMLInputElement).value || 0;
-  const total     = subtotal + vatAmount - discount;
+  // Statements made before line items existed carry only a total. With no
+  // lines on the form, such a statement keeps its own figures — otherwise any
+  // edit (even cancelling it) would be refused as ₱0, or wipe its amount.
+  const prior     = editingSOB();
+  const keepTotal = lineItems.length === 0 && !!prior && (prior.total_amount || 0) > 0;
+  const subtotal  = keepTotal ? prior.subtotal : lineItems.reduce((sum, li) => sum + li.quantity * li.unit_price, 0);
+  const vatAmount = keepTotal ? prior.vat_amount : lineItems.reduce((sum, li) => sum + li.quantity * li.unit_price * li.vat_rate / 100, 0);
+  const discount  = keepTotal ? prior.discount : +(document.getElementById('sob-discount') as HTMLInputElement).value || 0;
+  const total     = keepTotal ? prior.total_amount : subtotal + vatAmount - discount;
+  const closing   = ['Cancelled', 'Superseded'].includes((document.getElementById('sob-status') as HTMLSelectElement).value);
 
   // A statement of billing is what the client is asked to pay. Sending one for
-  // ₱0 used to be silent.
-  if (total <= 0) {
+  // ₱0 used to be silent. Cancelling or replacing one needs no amount.
+  if (total <= 0 && !closing) {
     toast('Add a line item with a quantity and unit price — this statement would bill ₱0', 'error');
     return;
   }
@@ -409,7 +415,7 @@ export async function saveSOB() {
     subtotal,
     vat_amount:  vatAmount,
     discount,
-    total_amount: lineItems.length > 0 ? total : 0,
+    total_amount: lineItems.length > 0 || keepTotal ? total : 0,
   };
   if (projVal) payload.project_id = +projVal;
 
